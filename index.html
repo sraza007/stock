@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Markets Board</title>
+<meta name="description" content="Live charts for Bitcoin, gold, silver and the AI economy, with selectable time ranges.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --white: #FFFFFF;
+    --sand: #EFEBE6;
+    --orange: #E02F10;
+    --midnight: #20183E;
+    --yellow: #FCC555;
+    --blue: #6CCBDD;
+    --text: #20183E;
+    --muted: #5d5872;
+    --line: #ddd6cd;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    font-family: "Poppins", system-ui, sans-serif;
+    background: var(--sand);
+    color: var(--text);
+    line-height: 1.5;
+  }
+  .mono { font-family: "Geist Mono", ui-monospace, monospace; }
+
+  header.top {
+    background: var(--midnight);
+    color: var(--white);
+  }
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 0 16px; }
+  .hero { padding: 28px 0 20px; display: flex; flex-wrap: wrap; gap: 16px; align-items: end; justify-content: space-between; }
+  .hero h1 { margin: 0; font-size: clamp(24px, 4vw, 34px); font-weight: 700; letter-spacing: -0.01em; }
+  .hero h1 span { color: var(--yellow); }
+  .hero p { margin: 4px 0 0; color: #cfcbe0; font-size: 14px; max-width: 560px; }
+  .ticker { background: var(--white); border-bottom: 1px solid var(--line); min-height: 46px; }
+
+  /* Controls */
+  .controls {
+    position: sticky; top: 0; z-index: 20;
+    background: rgba(239, 235, 230, 0.94);
+    backdrop-filter: blur(6px);
+    border-bottom: 1px solid var(--line);
+  }
+  .controls .wrap { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding-top: 12px; padding-bottom: 12px; }
+  .seg { display: inline-flex; background: var(--white); border: 1px solid var(--line); border-radius: 999px; padding: 3px; flex-wrap: wrap; }
+  .seg button {
+    font: inherit; font-size: 13px; font-weight: 500;
+    border: 0; background: transparent; color: var(--midnight);
+    padding: 6px 14px; border-radius: 999px; cursor: pointer;
+  }
+  .seg button[aria-pressed="true"] { background: var(--orange); color: var(--white); }
+  .seg button:focus-visible, .card:focus-visible, .close:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
+  .nav { display: flex; gap: 6px; flex-wrap: wrap; }
+  .nav a { font-size: 13px; color: var(--midnight); text-decoration: none; padding: 6px 10px; border-radius: 8px; }
+  .nav a:hover { background: var(--white); }
+
+  /* Sections */
+  section { padding: 28px 0 8px; scroll-margin-top: 70px; }
+  .sec-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+  .sec-head h2 { margin: 0; font-size: 20px; font-weight: 600; }
+  .sec-head p { margin: 0; color: var(--muted); font-size: 14px; }
+  .sec-head .bar { width: 6px; height: 20px; border-radius: 3px; background: var(--orange); align-self: center; }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 14px; }
+  .card {
+    background: var(--white); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 14px 14px 10px; display: flex; flex-direction: column; gap: 8px;
+    cursor: pointer; transition: box-shadow .15s, transform .15s;
+  }
+  .card:hover { box-shadow: 0 6px 20px rgba(32, 24, 62, 0.08); transform: translateY(-1px); }
+  .card-top { display: flex; justify-content: space-between; align-items: start; gap: 8px; }
+  .card h3 { margin: 0; font-size: 15px; font-weight: 600; }
+  .tag { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--sand); color: var(--midnight); white-space: nowrap; }
+  .tag.ai { background: rgba(108, 203, 221, 0.25); }
+  .tag.metal { background: rgba(252, 197, 85, 0.3); }
+  .chart { height: 250px; border-radius: 10px; overflow: hidden; position: relative; }
+  .chart .ph { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 12px; background: #faf8f5; }
+  .blurb { margin: 0; font-size: 13px; color: var(--muted); }
+  .more { font-size: 12px; color: var(--orange); font-weight: 500; }
+
+  /* Modal */
+  dialog {
+    width: min(1100px, calc(100vw - 24px)); max-height: calc(100vh - 24px);
+    border: 0; border-radius: 18px; padding: 0; background: var(--white); color: var(--text);
+  }
+  dialog::backdrop { background: rgba(32, 24, 62, 0.55); }
+  .m-head { display: flex; justify-content: space-between; align-items: start; gap: 12px; padding: 18px 20px 6px; }
+  .m-head h2 { margin: 0; font-size: 22px; }
+  .m-head .sym { color: var(--muted); font-size: 13px; }
+  .close { font: inherit; font-size: 22px; line-height: 1; border: 0; background: var(--sand); color: var(--midnight); width: 36px; height: 36px; border-radius: 50%; cursor: pointer; flex-shrink: 0; }
+  .m-body { padding: 6px 20px 20px; display: grid; gap: 16px; }
+  .m-info { min-height: 150px; }
+  .m-chart { height: min(520px, 60vh); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+  .fact { background: var(--sand); border-radius: 12px; padding: 12px 14px; }
+  .fact h4 { margin: 0 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; }
+  .fact p { margin: 0; font-size: 14px; }
+
+  footer { padding: 32px 0 40px; color: var(--muted); font-size: 12px; }
+  footer a { color: var(--midnight); }
+
+  @media (max-width: 600px) {
+    .nav { display: none; }
+    .seg button { padding: 6px 10px; }
+    .m-head, .m-body { padding-left: 14px; padding-right: 14px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap hero">
+    <div>
+      <h1>Markets <span>Board</span></h1>
+      <p>Bitcoin, precious metals and the companies building AI, in one place. Pick a time range, then click any card for the full chart and details.</p>
+    </div>
+  </div>
+</header>
+
+<div class="ticker" id="ticker"></div>
+
+<div class="controls">
+  <div class="wrap">
+    <div class="seg" role="group" aria-label="Time range" id="ranges"></div>
+    <nav class="nav" id="nav"></nav>
+  </div>
+</div>
+
+<main class="wrap" id="sections"></main>
+
+<footer class="wrap">
+  Charts and quotes by <a href="https://www.tradingview.com/" rel="noopener" target="_blank">TradingView</a>. Stock quotes may be delayed. For information only, not financial advice.
+</footer>
+
+<dialog id="modal" aria-labelledby="m-title">
+  <div class="m-head">
+    <div>
+      <h2 id="m-title"></h2>
+      <div class="sym mono" id="m-sym"></div>
+    </div>
+    <button class="close" id="m-close" aria-label="Close">&times;</button>
+  </div>
+  <div class="m-body">
+    <div class="m-info" id="m-info"></div>
+    <div class="m-chart" id="m-chart"></div>
+    <div class="facts" id="m-facts"></div>
+  </div>
+</dialog>
+
+<script>
+/* ------------------------------------------------------------------
+   EDIT HERE: add, remove or reorder assets. "symbol" is a TradingView
+   symbol (search tradingview.com to find one, e.g. NASDAQ:NVDA).
+------------------------------------------------------------------- */
+const SECTIONS = [
+  {
+    id: "crypto-metals",
+    title: "Crypto & precious metals",
+    sub: "Stores of value and hedges",
+    assets: [
+      { name: "Bitcoin", symbol: "BITSTAMP:BTCUSD", tag: "Crypto",
+        blurb: "The largest cryptocurrency. Supply is capped at 21 million coins.",
+        facts: { "What it is": "A decentralized digital currency launched in 2009. New coins are issued on a fixed schedule that halves roughly every four years.",
+                 "What moves it": "Interest rates and liquidity, ETF inflows, regulation, and overall risk appetite.",
+                 "Why people hold it": "Often pitched as \"digital gold\": scarce, portable, and outside any single government's control." } },
+      { name: "Ethereum", symbol: "BITSTAMP:ETHUSD", tag: "Crypto",
+        blurb: "The main platform for smart contracts, stablecoins and tokenized assets.",
+        facts: { "What it is": "A programmable blockchain. ETH pays the fees for running apps and transactions on it.",
+                 "What moves it": "Network usage, staking demand, ETF flows, and the same macro forces as Bitcoin.",
+                 "Why it matters": "Most stablecoins and DeFi activity live on Ethereum or networks built on top of it." } },
+      { name: "Gold", symbol: "TVC:GOLD", tag: "Metal", cls: "metal",
+        blurb: "Spot gold in USD per troy ounce. The classic safe haven.",
+        facts: { "What it is": "Priced per troy ounce (about 31.1 grams). Held by investors, jewelers and central banks.",
+                 "What moves it": "Real interest rates, the US dollar, central bank buying, and geopolitical stress.",
+                 "Why people hold it": "It has kept its value over centuries and tends to hold up when other assets fall." } },
+      { name: "Silver", symbol: "TVC:SILVER", tag: "Metal", cls: "metal",
+        blurb: "Part precious metal, part industrial input (solar panels, electronics).",
+        facts: { "What it is": "Priced per troy ounce. Roughly half of demand is industrial.",
+                 "What moves it": "Follows gold, but also manufacturing demand, especially solar and electronics. Usually more volatile than gold.",
+                 "Gold/silver ratio": "Traders watch how many ounces of silver one ounce of gold buys. A high ratio can mean silver is cheap relative to gold." } },
+    ]
+  },
+  {
+    id: "ai-leaders",
+    title: "AI leaders",
+    sub: "Chips, cloud and models",
+    assets: [
+      { name: "Nvidia", symbol: "NASDAQ:NVDA", tag: "AI chips", cls: "ai",
+        blurb: "Makes the GPUs most AI models are trained and run on.",
+        facts: { "What it does": "Designs GPUs and networking for data centers, plus the CUDA software most AI developers build on.",
+                 "AI angle": "The main supplier of AI training hardware. Its results are a read on AI spending overall.",
+                 "Watch for": "Data center revenue, big-tech capex plans, export rules, and competition from custom chips." } },
+      { name: "Microsoft", symbol: "NASDAQ:MSFT", tag: "Cloud", cls: "ai",
+        blurb: "Azure cloud, Copilot, and a major OpenAI partner.",
+        facts: { "What it does": "Software (Windows, Office), Azure cloud, gaming and LinkedIn.",
+                 "AI angle": "Sells AI through Azure and Copilot, and spends heavily on data centers.",
+                 "Watch for": "Azure growth, Copilot adoption, and capital spending." } },
+      { name: "Alphabet", symbol: "NASDAQ:GOOGL", tag: "Models", cls: "ai",
+        blurb: "Google Search, Gemini models, Google Cloud and its own TPU chips.",
+        facts: { "What it does": "Search and YouTube ads, Google Cloud, Android, and Waymo.",
+                 "AI angle": "Builds Gemini models and designs TPU chips in-house.",
+                 "Watch for": "Search share versus AI chatbots, cloud growth, and regulatory cases." } },
+      { name: "Meta", symbol: "NASDAQ:META", tag: "Models", cls: "ai",
+        blurb: "Facebook, Instagram, WhatsApp, and the open Llama models.",
+        facts: { "What it does": "Social apps funded by advertising, plus Reality Labs (VR/AR).",
+                 "AI angle": "Uses AI for ad targeting and feeds, and releases Llama models openly.",
+                 "Watch for": "Ad revenue growth and the size of its AI infrastructure budget." } },
+      { name: "TSMC", symbol: "NYSE:TSM", tag: "Foundry", cls: "ai",
+        blurb: "Manufactures the advanced chips for Nvidia, AMD, Apple and others.",
+        facts: { "What it does": "The world's largest contract chipmaker, based in Taiwan.",
+                 "AI angle": "Almost every leading AI chip is made in its fabs.",
+                 "Watch for": "Advanced-node capacity, packaging (CoWoS) supply, and Taiwan geopolitics." } },
+      { name: "Broadcom", symbol: "NASDAQ:AVGO", tag: "AI chips", cls: "ai",
+        blurb: "Custom AI chips for hyperscalers and data center networking.",
+        facts: { "What it does": "Semiconductors (networking, custom ASICs) and infrastructure software (VMware).",
+                 "AI angle": "Designs custom accelerators for big cloud companies and the switches that connect GPU clusters.",
+                 "Watch for": "AI semiconductor revenue and new custom-chip customers." } },
+      { name: "AMD", symbol: "NASDAQ:AMD", tag: "AI chips", cls: "ai",
+        blurb: "CPUs and Instinct GPUs, the main GPU alternative to Nvidia.",
+        facts: { "What it does": "Processors for PCs, servers and consoles, plus data center GPUs.",
+                 "AI angle": "Its Instinct GPUs compete with Nvidia for AI workloads.",
+                 "Watch for": "Data center GPU sales and software (ROCm) adoption." } },
+      { name: "Palantir", symbol: "NASDAQ:PLTR", tag: "Software", cls: "ai",
+        blurb: "Data and AI software for governments and large companies.",
+        facts: { "What it does": "Data platforms (Gotham, Foundry) and its AI Platform (AIP).",
+                 "AI angle": "Sells AI deployment to enterprises and defense rather than building models.",
+                 "Watch for": "US commercial growth, government contracts, and a high valuation." } },
+    ]
+  },
+  {
+    id: "ai-funds",
+    title: "AI & tech funds",
+    sub: "Broad baskets instead of single stocks",
+    assets: [
+      { name: "Semiconductor ETF", symbol: "NASDAQ:SMH", tag: "ETF", cls: "ai",
+        blurb: "VanEck fund holding the largest chip companies.",
+        facts: { "What it holds": "About 25 large semiconductor companies, heavily weighted to Nvidia and TSMC.",
+                 "Why watch it": "A quick read on the whole chip sector.", "Note": "Concentrated: a few names drive most of the move." } },
+      { name: "Robotics & AI ETF", symbol: "NASDAQ:BOTZ", tag: "ETF", cls: "ai",
+        blurb: "Global X fund for robotics, automation and AI companies.",
+        facts: { "What it holds": "Robotics, industrial automation and AI firms worldwide.",
+                 "Why watch it": "Covers the physical side of AI: robots and factory automation.", "Note": "Includes many non-US companies." } },
+      { name: "AI & Tech ETF", symbol: "NASDAQ:AIQ", tag: "ETF", cls: "ai",
+        blurb: "Global X fund for companies that build or use AI.",
+        facts: { "What it holds": "A broad mix of AI developers and adopters across software, chips and internet.",
+                 "Why watch it": "Less concentrated than a chip fund.", "Note": "Overlaps heavily with big tech." } },
+      { name: "Nasdaq 100", symbol: "NASDAQ:QQQ", tag: "Index", cls: "ai",
+        blurb: "The 100 largest non-financial Nasdaq stocks. The tech benchmark.",
+        facts: { "What it holds": "Apple, Microsoft, Nvidia, Amazon, Alphabet, Meta and others.",
+                 "Why watch it": "The baseline to compare any AI stock or fund against.", "Note": "Tracks the Nasdaq-100 index." } },
+    ]
+  },
+  {
+    id: "ai-power",
+    title: "Powering AI",
+    sub: "Data centers need a lot of electricity",
+    assets: [
+      { name: "Constellation Energy", symbol: "NASDAQ:CEG", tag: "Power", cls: "ai",
+        blurb: "Largest US nuclear operator, signing power deals with tech firms.",
+        facts: { "What it does": "Generates electricity, mainly from nuclear plants.",
+                 "AI angle": "Long-term contracts to supply carbon-free power to data centers.",
+                 "Watch for": "New hyperscaler deals and power prices." } },
+      { name: "Vistra", symbol: "NYSE:VST", tag: "Power", cls: "ai",
+        blurb: "Texas-based power producer with gas and nuclear plants.",
+        facts: { "What it does": "Power generation and retail electricity.",
+                 "AI angle": "Benefits from rising demand and prices as data centers come online.",
+                 "Watch for": "Power demand growth and data center contracts." } },
+      { name: "Uranium ETF", symbol: "AMEX:URA", tag: "ETF", cls: "ai",
+        blurb: "Global X fund for uranium miners and nuclear companies.",
+        facts: { "What it holds": "Uranium miners and nuclear component makers.",
+                 "Why watch it": "Nuclear is a big part of the plan to power AI data centers.",
+                 "Note": "Moves with uranium prices and policy news." } },
+    ]
+  },
+];
+
+/* Time ranges for the card charts and the detail chart */
+const RANGES = [
+  { key: "1d", label: "1D", adv: "1D", int: "5" },
+  { key: "5d", label: "1W", adv: "5D", int: "30" },
+  { key: "1m", label: "1M", adv: "1M", int: "60" },
+  { key: "3m", label: "3M", adv: "3M", int: "D" },
+  { key: "12m", label: "1Y", adv: "12M", int: "D" },
+  { key: "60m", label: "5Y", adv: "60M", int: "W" },
+  { key: "all", label: "All", adv: "ALL", int: "M" },
+];
+const DATE_RANGES = ["1d|1", "5d|15", "1m|30", "3m|60", "12m|1D", "60m|1W", "all|1M"];
+
+const TV = "https://s3.tradingview.com/external-embedding/";
+
+function store(k, v) {
+  try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; }
+}
+let range = store("mb-range") || "12m";
+if (!RANGES.some(r => r.key === range)) range = "12m";
+const cur = () => RANGES.find(r => r.key === range);
+
+function embed(el, widget, config) {
+  el.innerHTML = "";
+  const box = document.createElement("div");
+  box.className = "tradingview-widget-container";
+  box.style.height = "100%";
+  const inner = document.createElement("div");
+  inner.className = "tradingview-widget-container__widget";
+  inner.style.height = "100%";
+  const s = document.createElement("script");
+  s.src = TV + widget;
+  s.async = true;
+  s.type = "text/javascript";
+  s.innerHTML = JSON.stringify(config);
+  box.append(inner, s);
+  el.appendChild(box);
+}
+
+function miniChart(el, symbol, name) {
+  embed(el, "embed-widget-symbol-overview.js", {
+    symbols: [[name, symbol + "|" + range]],
+    dateRanges: DATE_RANGES, hideDateRanges: true,
+    width: "100%", height: "100%", autosize: true, locale: "en", colorTheme: "light", isTransparent: true,
+    chartOnly: false, hideMarketStatus: true, hideSymbolLogo: false,
+    showVolume: false, showMA: false, scalePosition: "right", scaleMode: "Normal",
+    fontFamily: "Poppins, sans-serif", fontSize: "10", noTimeScale: false,
+    valuesTracking: "1", changeMode: "price-and-percent",
+    chartType: "area", lineWidth: 2, lineType: 0
+    /* no fixed line color: the widget colors the line green when the
+       price is up over the selected range and red when it's down */
+  });
+}
+
+/* Build ticker tape */
+embed(document.getElementById("ticker"), "embed-widget-ticker-tape.js", {
+  symbols: SECTIONS.flatMap(s => s.assets).map(a => ({ proName: a.symbol, title: a.name })),
+  showSymbolLogo: true, isTransparent: true, displayMode: "adaptive", colorTheme: "light", locale: "en"
+});
+
+/* Build range buttons */
+const rangeBox = document.getElementById("ranges");
+RANGES.forEach(r => {
+  const b = document.createElement("button");
+  b.textContent = r.label;
+  b.dataset.key = r.key;
+  b.setAttribute("aria-pressed", r.key === range);
+  b.onclick = () => setRange(r.key);
+  rangeBox.appendChild(b);
+});
+
+/* Build sections and cards */
+const main = document.getElementById("sections");
+const nav = document.getElementById("nav");
+const charts = [];
+
+SECTIONS.forEach(sec => {
+  const a = document.createElement("a");
+  a.href = "#" + sec.id; a.textContent = sec.title;
+  nav.appendChild(a);
+
+  const s = document.createElement("section");
+  s.id = sec.id;
+  s.innerHTML = `<div class="sec-head"><span class="bar"></span><h2>${sec.title}</h2><p>${sec.sub}</p></div><div class="grid"></div>`;
+  const grid = s.querySelector(".grid");
+
+  sec.assets.forEach(asset => {
+    const card = document.createElement("article");
+    card.className = "card";
+    card.tabIndex = 0;
+    card.setAttribute("role", "button");
+    card.setAttribute("aria-label", `Open details for ${asset.name}`);
+    card.innerHTML = `
+      <div class="card-top"><h3>${asset.name}</h3><span class="tag ${asset.cls || ""}">${asset.tag}</span></div>
+      <div class="chart"><div class="ph">Loading chart…</div></div>
+      <p class="blurb">${asset.blurb}</p>
+      <span class="more">Full chart &amp; details →</span>`;
+    const chartEl = card.querySelector(".chart");
+    charts.push({ el: chartEl, symbol: asset.symbol, name: asset.name, loaded: false });
+    card.onclick = () => openModal(asset);
+    card.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openModal(asset); } };
+    grid.appendChild(card);
+  });
+  main.appendChild(s);
+});
+
+/* Lazy-load charts as they scroll into view */
+const io = new IntersectionObserver(entries => {
+  entries.forEach(en => {
+    if (!en.isIntersecting) return;
+    const c = charts.find(x => x.el === en.target);
+    if (c && !c.loaded) { miniChart(c.el, c.symbol, c.name); c.loaded = true; }
+    io.unobserve(en.target);
+  });
+}, { rootMargin: "300px" });
+charts.forEach(c => io.observe(c.el));
+
+function setRange(key) {
+  range = key;
+  store("mb-range", key);
+  rangeBox.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.key === key));
+  charts.forEach(c => { if (c.loaded) miniChart(c.el, c.symbol, c.name); });
+}
+
+/* Detail modal: symbol info + full chart (has 1D, 5D/week, 1M ... All) */
+const modal = document.getElementById("modal");
+function openModal(asset) {
+  document.getElementById("m-title").textContent = asset.name;
+  document.getElementById("m-sym").textContent = asset.symbol;
+  embed(document.getElementById("m-info"), "embed-widget-symbol-info.js", {
+    symbol: asset.symbol, width: "100%", locale: "en", colorTheme: "light", isTransparent: true
+  });
+  embed(document.getElementById("m-chart"), "embed-widget-advanced-chart.js", {
+    autosize: true, symbol: asset.symbol, interval: cur().int, range: cur().adv,
+    timezone: "Etc/UTC", theme: "light", style: "3", locale: "en",
+    allow_symbol_change: false, hide_side_toolbar: true, withdateranges: true,
+    calendar: false, support_host: "https://www.tradingview.com"
+  });
+  document.getElementById("m-facts").innerHTML = Object.entries(asset.facts)
+    .map(([k, v]) => `<div class="fact"><h4>${k}</h4><p>${v}</p></div>`).join("");
+  modal.showModal();
+}
+function closeModal() {
+  modal.close();
+}
+modal.addEventListener("close", () => {
+  document.getElementById("m-chart").innerHTML = "";
+  document.getElementById("m-info").innerHTML = "";
+});
+document.getElementById("m-close").onclick = closeModal;
+modal.addEventListener("click", e => { if (e.target === modal) closeModal(); });
+</script>
+</body>
+</html>
