@@ -50,6 +50,7 @@
     border-bottom: 1px solid var(--line);
   }
   .controls .wrap { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding-top: 12px; padding-bottom: 12px; }
+  .range-note { flex-basis: 100%; margin: 0; font-size: 13px; color: var(--muted); }
   .seg { display: inline-flex; background: var(--white); border: 1px solid var(--line); border-radius: 999px; padding: 3px; flex-wrap: wrap; }
   .seg button {
     font: inherit; font-size: 13px; font-weight: 500;
@@ -131,6 +132,7 @@
   <div class="wrap">
     <div class="seg" role="group" aria-label="Time range" id="ranges"></div>
     <nav class="nav" id="nav"></nav>
+    <p class="range-note" id="range-note"></p>
   </div>
 </div>
 
@@ -304,13 +306,13 @@ const SECTIONS = [
 
 /* Time ranges for the card charts and the detail chart */
 const RANGES = [
-  { key: "1d", label: "1D", adv: "1D", int: "5" },
-  { key: "5d", label: "1W", adv: "5D", int: "30" },
-  { key: "1m", label: "1M", adv: "1M", int: "60" },
-  { key: "3m", label: "3M", adv: "3M", int: "D" },
-  { key: "12m", label: "1Y", adv: "12M", int: "D" },
-  { key: "60m", label: "5Y", adv: "60M", int: "W" },
-  { key: "all", label: "All", adv: "ALL", int: "M" },
+  { key: "1d", label: "1D", adv: "1D", int: "5", desc: "1D: last 24 hours (stocks: today's session). One point per minute. % change is vs. 24 hours ago." },
+  { key: "5d", label: "1W", adv: "5D", int: "30", desc: "1W: last 5 days. One point every 15 minutes. % change is vs. 5 days ago." },
+  { key: "1m", label: "1M", adv: "1M", int: "60", desc: "1M: last month. One point every 30 minutes. % change is vs. one month ago." },
+  { key: "3m", label: "3M", adv: "3M", int: "D", desc: "3M: last 3 months. One point per hour. % change is vs. 3 months ago." },
+  { key: "12m", label: "1Y", adv: "12M", int: "D", desc: "1Y: last 12 months. One point per day. % change is vs. one year ago." },
+  { key: "60m", label: "5Y", adv: "60M", int: "W", desc: "5Y: last 5 years. One point per week. % change is vs. 5 years ago." },
+  { key: "all", label: "All", adv: "ALL", int: "M", desc: "All: full price history. One point per month. % change is vs. the first recorded price." },
 ];
 const DATE_RANGES = ["1d|1", "5d|15", "1m|30", "3m|60", "12m|1D", "60m|1W", "all|1M"];
 
@@ -342,7 +344,7 @@ function embed(el, widget, config) {
 
 function miniChart(el, symbol, name) {
   embed(el, "embed-widget-symbol-overview.js", {
-    symbols: [[name, symbol + "|" + range]],
+    symbols: [[name, symbol + "|" + (range === "1d" ? "1D" : range)]],
     dateRanges: DATE_RANGES, hideDateRanges: true,
     width: "100%", height: "100%", autosize: true, locale: "en", colorTheme: "light", isTransparent: true,
     chartOnly: false, hideMarketStatus: true, hideSymbolLogo: false,
@@ -418,11 +420,18 @@ const io = new IntersectionObserver(entries => {
 }, { rootMargin: "300px" });
 charts.forEach(c => io.observe(c.el));
 
+function showRangeNote() {
+  const r = cur();
+  document.getElementById("range-note").textContent = r && r.desc ? r.desc : "";
+}
+showRangeNote();
+
 function setRange(key) {
   range = key;
   store("mb-range", key);
   rangeBox.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.key === key));
   charts.forEach(c => { if (c.loaded) miniChart(c.el, c.symbol, c.name); });
+  showRangeNote();
 }
 
 /* Detail modal: symbol info + full chart (has 1D, 5D/week, 1M ... All) */
