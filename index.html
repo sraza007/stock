@@ -444,7 +444,7 @@ function openModal(asset) {
   });
   embed(document.getElementById("m-chart"), "embed-widget-advanced-chart.js", {
     autosize: true, symbol: asset.symbol, interval: cur().int, range: cur().adv,
-    timezone: "Etc/UTC", theme: "light", style: "3", locale: "en",
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "Etc/UTC", theme: "light", style: "3", locale: "en",
     allow_symbol_change: false, hide_side_toolbar: true, withdateranges: true,
     calendar: false, support_host: "https://www.tradingview.com"
   });
