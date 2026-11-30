@@ -434,6 +434,22 @@ function setRange(key) {
   showRangeNote();
 }
 
+/* TradingView only accepts certain time zone IDs; anything else falls back to UTC.
+   Use the viewer's zone if supported, otherwise a supported zone with the same offsets. */
+const TV_ZONES = ["Etc/UTC","Africa/Cairo","Africa/Casablanca","Africa/Johannesburg","Africa/Lagos","Africa/Nairobi","Africa/Tunis","America/Anchorage","America/Argentina/Buenos_Aires","America/Bogota","America/Caracas","America/Chicago","America/El_Salvador","America/Halifax","America/Juneau","America/Lima","America/Los_Angeles","America/Mexico_City","America/New_York","America/Phoenix","America/Santiago","America/Sao_Paulo","America/Toronto","America/Vancouver","Asia/Astana","Asia/Ashkhabad","Asia/Bahrain","Asia/Bangkok","Asia/Chongqing","Asia/Colombo","Asia/Dhaka","Asia/Dubai","Asia/Ho_Chi_Minh","Asia/Hong_Kong","Asia/Jakarta","Asia/Jerusalem","Asia/Karachi","Asia/Kabul","Asia/Kathmandu","Asia/Kolkata","Asia/Kuala_Lumpur","Asia/Kuwait","Asia/Manila","Asia/Muscat","Asia/Nicosia","Asia/Qatar","Asia/Riyadh","Asia/Seoul","Asia/Shanghai","Asia/Singapore","Asia/Taipei","Asia/Tehran","Asia/Tokyo","Asia/Yangon","Atlantic/Azores","Atlantic/Reykjavik","Australia/Adelaide","Australia/Brisbane","Australia/Perth","Australia/Sydney","Europe/Amsterdam","Europe/Athens","Europe/Belgrade","Europe/Berlin","Europe/Bratislava","Europe/Brussels","Europe/Bucharest","Europe/Budapest","Europe/Copenhagen","Europe/Dublin","Europe/Helsinki","Europe/Istanbul","Europe/Lisbon","Europe/Ljubljana","Europe/London","Europe/Luxembourg","Europe/Madrid","Europe/Malta","Europe/Moscow","Europe/Oslo","Europe/Paris","Europe/Prague","Europe/Riga","Europe/Rome","Europe/Sofia","Europe/Stockholm","Europe/Tallinn","Europe/Vienna","Europe/Vilnius","Europe/Warsaw","Europe/Zagreb","Europe/Zurich","Pacific/Auckland","Pacific/Chatham","Pacific/Fakaofo","Pacific/Honolulu","Pacific/Norfolk","US/Mountain"];
+function chartTZ() {
+  try {
+    const mine = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (TV_ZONES.includes(mine)) return mine;
+    // Compare offsets now and over the next year (uses the browser's own time zone data).
+    const days = [0, 91, 182, 273].map(n => new Date(Date.now() + n * 864e5));
+    const off = (tz, d) => new Date(d.toLocaleString("en-US", { timeZone: tz })) - new Date(d.toLocaleString("en-US", { timeZone: "UTC" }));
+    const sig = (tz, ds) => ds.map(d => off(tz, d)).join();
+    const pick = ds => TV_ZONES.find(z => { try { return sig(z, ds) === sig(mine, ds); } catch (e) { return false; } });
+    return pick(days) || pick(days.slice(0, 1)) || "Etc/UTC";
+  } catch (e) { return "Etc/UTC"; }
+}
+
 /* Detail modal: symbol info + full chart (has 1D, 5D/week, 1M ... All) */
 const modal = document.getElementById("modal");
 function openModal(asset) {
@@ -444,7 +460,7 @@ function openModal(asset) {
   });
   embed(document.getElementById("m-chart"), "embed-widget-advanced-chart.js", {
     autosize: true, symbol: asset.symbol, interval: cur().int, range: cur().adv,
-    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "Etc/UTC", theme: "light", style: "3", locale: "en",
+    timezone: chartTZ(), theme: "light", style: "3", locale: "en",
     allow_symbol_change: false, hide_side_toolbar: true, withdateranges: true,
     calendar: false, support_host: "https://www.tradingview.com"
   });
