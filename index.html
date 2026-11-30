@@ -84,6 +84,12 @@
   .tag.metal { background: rgba(252, 197, 85, 0.3); }
   .chart { height: 250px; border-radius: 10px; overflow: hidden; position: relative; }
   .chart .ph { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 12px; background: #faf8f5; }
+  .hilo { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--muted); min-height: 18px; }
+  .hilo > span { white-space: nowrap; }
+  .hilo b { font-weight: 600; color: var(--midnight); margin-right: 4px; }
+  .hilo .px { font-family: "Geist Mono", ui-monospace, monospace; color: var(--midnight); font-weight: 500; }
+  .hilo .when { margin-left: 4px; }
+  .m-hilo { font-size: 13px; padding-top: 4px; }
   .blurb { margin: 0; font-size: 13px; color: var(--muted); }
   .more { font-size: 12px; color: var(--orange); font-weight: 500; }
 
@@ -147,6 +153,7 @@
     <div>
       <h2 id="m-title"></h2>
       <div class="sym mono" id="m-sym"></div>
+      <div class="hilo m-hilo" id="m-hilo"></div>
     </div>
     <button class="close" id="m-close" aria-label="Close">&times;</button>
   </div>
@@ -161,6 +168,8 @@
 /* ------------------------------------------------------------------
    EDIT HERE: add, remove or reorder assets. "symbol" is a TradingView
    symbol (search tradingview.com to find one, e.g. NASDAQ:NVDA).
+   High/low for stocks and ETFs works automatically. For a new crypto
+   or metal, also add it to YAHOO in scripts/fetch_hilo.py.
 ------------------------------------------------------------------- */
 const SECTIONS = [
   {
@@ -317,6 +326,8 @@ const RANGES = [
 const DATE_RANGES = ["1d|1", "5d|15", "1m|30", "3m|60", "12m|1D", "60m|1W", "all|1M"];
 
 const TV = "https://s3.tradingview.com/external-embedding/";
+/* High/low prices, refreshed every ~15 min by .github/workflows/hilo.yml */
+const HILO_URL = "https://raw.githubusercontent.com/sraza007/stock/data/hilo.json";
 
 function store(k, v) {
   try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; }
@@ -398,6 +409,7 @@ SECTIONS.forEach(sec => {
     card.innerHTML = `
       <div class="card-top"><h3>${asset.name}</h3><span class="tag ${asset.cls || ""}">${asset.tag}</span></div>
       <div class="chart"><div class="ph">Loading chart…</div></div>
+      <div class="hilo" data-sym="${asset.symbol}"></div>
       <p class="blurb">${asset.blurb}</p>
       <span class="more">Full chart &amp; details →</span>`;
     const chartEl = card.querySelector(".chart");
@@ -422,7 +434,50 @@ charts.forEach(c => io.observe(c.el));
 
 function showRangeNote() {
   const r = cur();
-  document.getElementById("range-note").textContent = r && r.desc ? r.desc : "";
+  let t = r && r.desc ? r.desc : "";
+  if (hiloData && hiloData.updated) {
+    const mins = Math.max(0, Math.round((Date.now() / 1000 - hiloData.updated) / 60));
+    t += ` High/low updated ${mins < 1 ? "just now" : mins < 120 ? mins + " min ago" : Math.round(mins / 60) + " hours ago"}.`;
+  }
+  document.getElementById("range-note").textContent = t;
+}
+
+/* High / low for the selected range */
+let hiloData = null;
+function fmtPrice(v) {
+  const d = v >= 1 ? 2 : v >= 0.01 ? 4 : 6;
+  return "$" + v.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+}
+function fmtWhen(t, key) {
+  const d = new Date(t * 1000);
+  if (key === "1d") return d.toDateString() === new Date().toDateString()
+    ? d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })
+    : d.toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" });
+  if (key === "5d") return d.toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" });
+  /* daily/weekly/monthly bars are stamped at the start of the bar, so read them in UTC */
+  if (key === "60m" || key === "all") return d.toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
+  const sameYear = d.getUTCFullYear() === new Date().getUTCFullYear();
+  return d.toLocaleDateString("en-US", sameYear ? { month: "short", day: "numeric", timeZone: "UTC" } : { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+}
+function hiloHTML(symbol, withRange) {
+  const v = hiloData && hiloData.symbols[symbol] && hiloData.symbols[symbol][range];
+  if (!v) return "";
+  const pre = withRange ? cur().label + " " : "";
+  const since = range === "all" && v.since ? `<span>Data since ${fmtWhen(v.since, "all")}</span>` : "";
+  return `<span><b>${pre}High</b><span class="px">${fmtPrice(v.hi)}</span><span class="when">${fmtWhen(v.hiT, range)}</span></span>` +
+         `<span><b>${pre}Low</b><span class="px">${fmtPrice(v.lo)}</span><span class="when">${fmtWhen(v.loT, range)}</span></span>` + since;
+}
+function renderHilo() {
+  document.querySelectorAll(".card .hilo").forEach(el => { el.innerHTML = hiloHTML(el.dataset.sym, false); });
+  const m = document.getElementById("m-hilo");
+  if (modal.open && m.dataset.sym) m.innerHTML = hiloHTML(m.dataset.sym, true);
+  showRangeNote();
+}
+async function loadHilo() {
+  try {
+    const r = await fetch(HILO_URL + "?t=" + Math.floor(Date.now() / 60000), { cache: "no-store" });
+    if (r.ok) { hiloData = await r.json(); renderHilo(); }
+  } catch (e) { /* no data yet: cards just show the chart */ }
 }
 showRangeNote();
 
@@ -431,7 +486,7 @@ function setRange(key) {
   store("mb-range", key);
   rangeBox.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.key === key));
   charts.forEach(c => { if (c.loaded) miniChart(c.el, c.symbol, c.name); });
-  showRangeNote();
+  renderHilo();
 }
 
 /* TradingView only accepts certain time zone IDs; anything else falls back to UTC.
@@ -455,6 +510,9 @@ const modal = document.getElementById("modal");
 function openModal(asset) {
   document.getElementById("m-title").textContent = asset.name;
   document.getElementById("m-sym").textContent = asset.symbol;
+  const mh = document.getElementById("m-hilo");
+  mh.dataset.sym = asset.symbol;
+  mh.innerHTML = hiloHTML(asset.symbol, true);
   embed(document.getElementById("m-info"), "embed-widget-symbol-info.js", {
     symbol: asset.symbol, width: "100%", locale: "en", colorTheme: "light", isTransparent: true
   });
@@ -476,6 +534,9 @@ modal.addEventListener("close", () => {
   document.getElementById("m-info").innerHTML = "";
 });
 document.getElementById("m-close").onclick = closeModal;
+
+loadHilo();
+setInterval(loadHilo, 5 * 60 * 1000);
 modal.addEventListener("click", e => { if (e.target === modal) closeModal(); });
 </script>
 </body>
