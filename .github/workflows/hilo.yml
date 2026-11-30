@@ -1,0 +1,38 @@
+name: Update high/low prices
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"   # GitHub may run this a few minutes late
+  workflow_dispatch:          # lets you run it by hand from the Actions tab
+
+permissions:
+  contents: write
+
+concurrency:
+  group: hilo
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Fetch prices
+        run: |
+          mkdir -p out
+          python scripts/fetch_hilo.py index.html out/hilo.json
+      - name: Publish to the data branch
+        # One commit, force-pushed, so main's history stays clean and the
+        # Pages site doesn't redeploy every 15 minutes.
+        run: |
+          cd out
+          git init -q -b data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898333+github-actions[bot]@users.noreply.github.com"
+          git add hilo.json
+          git commit -q -m "High/low prices $(date -u +%FT%TZ)"
+          git push -fq "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" data
