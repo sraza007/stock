@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Markets Board</title>
-<meta name="description" content="Live charts for Bitcoin, gold, silver and the AI economy, with selectable time ranges.">
+<meta name="description" content="Live charts for Bitcoin, gold, silver, the AI economy, space and quantum computing, with selectable time ranges.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -127,7 +127,7 @@
   <div class="wrap hero">
     <div>
       <h1>Markets <span>Board</span></h1>
-      <p>Bitcoin, precious metals and the companies building AI, in one place. Pick a time range, then click any card for the full chart and details.</p>
+      <p>Bitcoin, precious metals, the companies building AI, and newer themes like space and quantum, in one place. Pick a time range, then click any card for the full chart and details.</p>
     </div>
   </div>
 </header>
@@ -267,6 +267,33 @@ const SECTIONS = [
     ]
   },
   {
+    id: "ai-supply",
+    title: "AI supply chain",
+    sub: "Memory, chipmaking tools and networking",
+    assets: [
+      { name: "Micron", symbol: "NASDAQ:MU", tag: "Memory", cls: "ai",
+        blurb: "Makes the memory chips (including HBM) that sit next to AI processors.",
+        facts: { "What it does": "Designs and manufactures DRAM, high-bandwidth memory (HBM) and NAND flash.",
+                 "AI angle": "Every AI accelerator needs large amounts of fast memory, and HBM supply has been tight.",
+                 "Watch for": "Memory prices, HBM sales to Nvidia and AMD, and how cyclical memory demand turns out to be." } },
+      { name: "Applied Materials", symbol: "NASDAQ:AMAT", tag: "Chip tools", cls: "ai",
+        blurb: "The largest maker of equipment used to manufacture chips.",
+        facts: { "What it does": "Sells deposition, etch and inspection machines to chipmakers, plus service and software.",
+                 "AI angle": "New fabs and advanced chips for AI need more and newer equipment.",
+                 "Watch for": "Fab spending plans at TSMC, Samsung and Intel, and export limits on sales to China." } },
+      { name: "KLA", symbol: "NASDAQ:KLAC", tag: "Chip tools", cls: "ai",
+        blurb: "Inspection and measurement tools that keep chip yields high.",
+        facts: { "What it does": "Process control equipment that finds defects and measures wafers during manufacturing.",
+                 "AI angle": "Advanced AI chips are hard to make, so chipmakers spend more on catching defects early.",
+                 "Watch for": "Leading-edge fab spending and China exposure." } },
+      { name: "Lumentum", symbol: "NASDAQ:LITE", tag: "Networking", cls: "ai",
+        blurb: "Lasers and optical parts that move data between AI servers.",
+        facts: { "What it does": "Optical and photonic components for data centers, telecom and industrial lasers.",
+                 "AI angle": "Large GPU clusters rely on fast optical links, which use its lasers and transceivers.",
+                 "Watch for": "Cloud data center orders, and a share price that swings with AI sentiment." } },
+    ]
+  },
+  {
     id: "ai-funds",
     title: "AI & tech funds",
     sub: "Broad baskets instead of single stocks",
@@ -309,6 +336,70 @@ const SECTIONS = [
         facts: { "What it holds": "Uranium miners and nuclear component makers.",
                  "Why watch it": "Nuclear is a big part of the plan to power AI data centers.",
                  "Note": "Moves with uranium prices and policy news." } },
+      { name: "Vertiv", symbol: "NYSE:VRT", tag: "Power", cls: "ai",
+        blurb: "Power and cooling equipment for data centers.",
+        facts: { "What it does": "Power distribution, backup power and liquid cooling systems for data centers.",
+                 "AI angle": "AI servers run hot and draw far more power per rack, so they need new cooling and power gear.",
+                 "Watch for": "Order backlog, data center construction, and big-tech capex plans." } },
+      { name: "Oklo", symbol: "NYSE:OKLO", tag: "Speculative",
+        blurb: "Developing small fast-fission reactors to power data centers.",
+        facts: { "What it does": "Designs the Aurora microreactor and plans to sell the electricity rather than the reactor.",
+                 "AI angle": "Pitched as round-the-clock, carbon-free power sited next to data centers.",
+                 "Risks": "No revenue yet and still needs NRC approval. The stock swings hard on news and milestones." } },
+      { name: "NuScale Power", symbol: "NYSE:SMR", tag: "Speculative",
+        blurb: "Small modular reactor design with US regulatory approval.",
+        facts: { "What it does": "Designs small modular reactors (SMRs) and earns licensing and engineering fees.",
+                 "AI angle": "Factory-built reactors could add steady power for data centers and industry.",
+                 "Risks": "Very little revenue so far, possible share dilution, and project timelines that keep slipping." } },
+    ]
+  },
+  {
+    id: "space",
+    title: "Space",
+    sub: "Launch, satellites and Earth data",
+    assets: [
+      { name: "SpaceX", symbol: "NASDAQ:SPCX", tag: "Space",
+        blurb: "Rockets and Starlink satellite internet. Public since its June 2026 IPO.",
+        facts: { "What it does": "Falcon and Starship launch vehicles, the Starlink satellite network, and government launch contracts.",
+                 "Why watch it": "The largest space company by far. Its share price sets the tone for the whole sector.",
+                 "Note": "A small share of the company trades publicly, so the price can move sharply." } },
+      { name: "Rocket Lab", symbol: "NASDAQ:RKLB", tag: "Space",
+        blurb: "Small and medium rockets plus satellite parts and spacecraft.",
+        facts: { "What it does": "Electron launches, the larger Neutron rocket in development, and spacecraft components.",
+                 "Why watch it": "Often seen as the main public launch competitor to SpaceX.",
+                 "Risks": "Neutron's schedule and the high valuation that comes with being a space favourite." } },
+      { name: "Planet Labs", symbol: "NYSE:PL", tag: "Space",
+        blurb: "Daily satellite imagery of the whole Earth.",
+        facts: { "What it does": "Runs a large fleet of imaging satellites and sells the data to governments and businesses.",
+                 "Why watch it": "Defence, agriculture and mapping customers increasingly pair its imagery with AI analysis.",
+                 "Risks": "Depends heavily on government contracts and still working toward steady profits." } },
+    ]
+  },
+  {
+    id: "quantum",
+    title: "Quantum computing",
+    sub: "Early stage, high risk, very volatile",
+    assets: [
+      { name: "IonQ", symbol: "NYSE:IONQ", tag: "Speculative",
+        blurb: "Trapped-ion quantum computers, sold through the cloud and directly.",
+        facts: { "What it does": "Builds quantum computers and offers access through AWS, Azure and Google Cloud.",
+                 "Why watch it": "The largest pure-play quantum company, growing through acquisitions.",
+                 "Risks": "Small revenue next to its valuation, and practical quantum advantage is still unproven." } },
+      { name: "Rigetti Computing", symbol: "NASDAQ:RGTI", tag: "Speculative",
+        blurb: "Superconducting quantum chips and systems.",
+        facts: { "What it does": "Designs and fabricates its own superconducting quantum processors.",
+                 "Why watch it": "One of the few companies making quantum chips in-house.",
+                 "Risks": "Tiny revenue, ongoing losses, and frequent share issuance." } },
+      { name: "D-Wave Quantum", symbol: "NYSE:QBTS", tag: "Speculative",
+        blurb: "Quantum annealing systems for optimisation problems.",
+        facts: { "What it does": "Sells access to annealing quantum computers aimed at scheduling, logistics and similar problems.",
+                 "Why watch it": "Has paying commercial customers today, unlike most of the sector.",
+                 "Risks": "Annealing is a narrower approach than general-purpose quantum computing, and the stock is very volatile." } },
+      { name: "Quantum ETF", symbol: "NASDAQ:QTUM", tag: "ETF",
+        blurb: "Defiance fund for quantum computing and related tech companies.",
+        facts: { "What it holds": "Quantum hardware makers plus large chip and software companies working on quantum.",
+                 "Why watch it": "Spreads the risk instead of betting on one small quantum company.",
+                 "Note": "Holds many big tech names too, so it moves less than the pure plays." } },
     ]
   },
 ];
