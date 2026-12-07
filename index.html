@@ -111,6 +111,25 @@
   .fact h4 { margin: 0 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; }
   .fact p { margin: 0; font-size: 14px; }
 
+  /* Why it moved */
+  .why { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  .why-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+  .why-head h3 { margin: 0; font-size: 16px; font-weight: 600; }
+  .why .seg button { font-size: 12px; padding: 4px 10px; }
+  .why-sum { margin: 0 0 10px; font-size: 14px; }
+  .why-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+  .why-list > li { display: grid; grid-template-columns: 128px 1fr; gap: 4px 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .why-when { font-size: 13px; font-weight: 500; }
+  .chg { display: inline-block; margin-top: 2px; font-family: "Geist Mono", ui-monospace, monospace; font-size: 12px; font-weight: 500; padding: 1px 8px; border-radius: 999px; }
+  .chg.up { background: #e3f4e8; color: #17703a; }
+  .chg.down { background: #fbe4e1; color: #a3240f; }
+  .why-news { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 13px; }
+  .why-news a { color: var(--midnight); text-decoration: none; }
+  .why-news a:hover { text-decoration: underline; color: var(--orange); }
+  .why-news .src { color: var(--muted); font-size: 12px; margin-left: 6px; white-space: nowrap; }
+  .why-none { color: var(--muted); font-size: 13px; margin: 0; }
+  .why-note { margin: 12px 0 0; font-size: 12px; color: var(--muted); }
+
   footer { padding: 32px 0 40px; color: var(--muted); font-size: 12px; }
   footer a { color: var(--midnight); }
 
@@ -118,6 +137,7 @@
     .nav { display: none; }
     .seg button { padding: 6px 10px; }
     .m-head, .m-body { padding-left: 14px; padding-right: 14px; }
+    .why-list > li { grid-template-columns: 1fr; }
   }
 </style>
 </head>
@@ -160,6 +180,7 @@
   <div class="m-body">
     <div class="m-info" id="m-info"></div>
     <div class="m-chart" id="m-chart"></div>
+    <div class="why" id="m-why" aria-live="polite"></div>
     <div class="facts" id="m-facts"></div>
   </div>
 </dialog>
@@ -170,6 +191,8 @@
    symbol (search tradingview.com to find one, e.g. NASDAQ:NVDA).
    High/low for stocks and ETFs works automatically. For a new crypto
    or metal, also add it to YAHOO in scripts/fetch_hilo.py.
+   Optional "news" sets the Google News search used for "Why it moved"
+   (default: "<name>" stock).
 ------------------------------------------------------------------- */
 const SECTIONS = [
   {
@@ -177,42 +200,42 @@ const SECTIONS = [
     title: "Crypto & precious metals",
     sub: "Stores of value and hedges",
     assets: [
-      { name: "Bitcoin", symbol: "BITSTAMP:BTCUSD", tag: "Crypto",
+      { name: "Bitcoin", symbol: "BITSTAMP:BTCUSD", news: "Bitcoin", tag: "Crypto",
         blurb: "The largest cryptocurrency. Supply is capped at 21 million coins.",
         facts: { "What it is": "A decentralized digital currency launched in 2009. New coins are issued on a fixed schedule that halves roughly every four years.",
                  "What moves it": "Interest rates and liquidity, ETF inflows, regulation, and overall risk appetite.",
                  "Why people hold it": "Often pitched as \"digital gold\": scarce, portable, and outside any single government's control." } },
-      { name: "Ethereum", symbol: "BITSTAMP:ETHUSD", tag: "Crypto",
+      { name: "Ethereum", symbol: "BITSTAMP:ETHUSD", news: "Ethereum crypto", tag: "Crypto",
         blurb: "The main platform for smart contracts, stablecoins and tokenized assets.",
         facts: { "What it is": "A programmable blockchain. ETH pays the fees for running apps and transactions on it.",
                  "What moves it": "Network usage, staking demand, ETF flows, and the same macro forces as Bitcoin.",
                  "Why it matters": "Most stablecoins and DeFi activity live on Ethereum or networks built on top of it." } },
-      { name: "Solana", symbol: "COINBASE:SOLUSD", tag: "Crypto",
+      { name: "Solana", symbol: "COINBASE:SOLUSD", news: "Solana crypto", tag: "Crypto",
         blurb: "Fast, low-fee blockchain popular for trading apps, stablecoins and memecoins.",
         facts: { "What it is": "A high-throughput smart contract blockchain. SOL pays fees and is staked to secure the network.",
                  "What moves it": "On-chain trading activity, ETF flows, and overall crypto sentiment. Tends to move more than Bitcoin in both directions.",
                  "Why it matters": "One of the most used networks for retail trading and payments, with US spot ETFs available." } },
-      { name: "XRP", symbol: "BITSTAMP:XRPUSD", tag: "Crypto",
+      { name: "XRP", symbol: "BITSTAMP:XRPUSD", news: "XRP Ripple", tag: "Crypto",
         blurb: "Ripple's payments token, built for fast cross-border transfers.",
         facts: { "What it is": "The native token of the XRP Ledger, closely tied to the company Ripple.",
                  "What moves it": "Sentiment, regulatory news, ETF flows, and Ripple's banking and payments partnerships.",
                  "Why it matters": "One of the largest coins by market cap, with a big and loyal holder base. The SEC case against Ripple is over." } },
-      { name: "Hyperliquid", symbol: "BYBIT:HYPEUSDT", tag: "Speculative",
+      { name: "Hyperliquid", symbol: "BYBIT:HYPEUSDT", news: "Hyperliquid HYPE", tag: "Speculative",
         blurb: "Token of the largest on-chain perpetual futures exchange.",
         facts: { "What it is": "HYPE is the token of Hyperliquid, a decentralized exchange for leveraged crypto trading.",
                  "What moves it": "Trading volume on the exchange, since fee revenue is used to buy back HYPE. Volume drops when markets go quiet.",
                  "Risks": "Depends on one product and a small set of validators. Very volatile." } },
-      { name: "Zcash", symbol: "COINBASE:ZECUSD", tag: "Speculative",
+      { name: "Zcash", symbol: "COINBASE:ZECUSD", news: "Zcash", tag: "Speculative",
         blurb: "Privacy-focused coin that can hide sender, receiver and amount.",
         facts: { "What it is": "A Bitcoin-like coin with optional shielded (private) transactions. Supply is also capped at 21 million.",
                  "What moves it": "Demand for financial privacy, momentum trading, and exchange listing decisions.",
                  "Risks": "Extremely volatile, and privacy coins face regulatory pressure and occasional exchange delistings." } },
-      { name: "Gold", symbol: "TVC:GOLD", tag: "Metal", cls: "metal",
+      { name: "Gold", symbol: "TVC:GOLD", news: "gold price", tag: "Metal", cls: "metal",
         blurb: "Spot gold in USD per troy ounce. The classic safe haven.",
         facts: { "What it is": "Priced per troy ounce (about 31.1 grams). Held by investors, jewelers and central banks.",
                  "What moves it": "Real interest rates, the US dollar, central bank buying, and geopolitical stress.",
                  "Why people hold it": "It has kept its value over centuries and tends to hold up when other assets fall." } },
-      { name: "Silver", symbol: "TVC:SILVER", tag: "Metal", cls: "metal",
+      { name: "Silver", symbol: "TVC:SILVER", news: "silver price", tag: "Metal", cls: "metal",
         blurb: "Part precious metal, part industrial input (solar panels, electronics).",
         facts: { "What it is": "Priced per troy ounce. Roughly half of demand is industrial.",
                  "What moves it": "Follows gold, but also manufacturing demand, especially solar and electronics. Usually more volatile than gold.",
@@ -234,17 +257,17 @@ const SECTIONS = [
         facts: { "What it does": "Software (Windows, Office), Azure cloud, gaming and LinkedIn.",
                  "AI angle": "Sells AI through Azure and Copilot, and spends heavily on data centers.",
                  "Watch for": "Azure growth, Copilot adoption, and capital spending." } },
-      { name: "Alphabet", symbol: "NASDAQ:GOOGL", tag: "Models", cls: "ai",
+      { name: "Alphabet", symbol: "NASDAQ:GOOGL", news: "Alphabet Google stock", tag: "Models", cls: "ai",
         blurb: "Google Search, Gemini models, Google Cloud and its own TPU chips.",
         facts: { "What it does": "Search and YouTube ads, Google Cloud, Android, and Waymo.",
                  "AI angle": "Builds Gemini models and designs TPU chips in-house.",
                  "Watch for": "Search share versus AI chatbots, cloud growth, and regulatory cases." } },
-      { name: "Meta", symbol: "NASDAQ:META", tag: "Models", cls: "ai",
+      { name: "Meta", symbol: "NASDAQ:META", news: "Meta Platforms stock", tag: "Models", cls: "ai",
         blurb: "Facebook, Instagram, WhatsApp, and the open Llama models.",
         facts: { "What it does": "Social apps funded by advertising, plus Reality Labs (VR/AR).",
                  "AI angle": "Uses AI for ad targeting and feeds, and releases Llama models openly.",
                  "Watch for": "Ad revenue growth and the size of its AI infrastructure budget." } },
-      { name: "TSMC", symbol: "NYSE:TSM", tag: "Foundry", cls: "ai",
+      { name: "TSMC", symbol: "NYSE:TSM", news: "TSMC stock", tag: "Foundry", cls: "ai",
         blurb: "Manufactures the advanced chips for Nvidia, AMD, Apple and others.",
         facts: { "What it does": "The world's largest contract chipmaker, based in Taiwan.",
                  "AI angle": "Almost every leading AI chip is made in its fabs.",
@@ -254,7 +277,7 @@ const SECTIONS = [
         facts: { "What it does": "Semiconductors (networking, custom ASICs) and infrastructure software (VMware).",
                  "AI angle": "Designs custom accelerators for big cloud companies and the switches that connect GPU clusters.",
                  "Watch for": "AI semiconductor revenue and new custom-chip customers." } },
-      { name: "AMD", symbol: "NASDAQ:AMD", tag: "AI chips", cls: "ai",
+      { name: "AMD", symbol: "NASDAQ:AMD", news: "AMD stock", tag: "AI chips", cls: "ai",
         blurb: "CPUs and Instinct GPUs, the main GPU alternative to Nvidia.",
         facts: { "What it does": "Processors for PCs, servers and consoles, plus data center GPUs.",
                  "AI angle": "Its Instinct GPUs compete with Nvidia for AI workloads.",
@@ -298,19 +321,19 @@ const SECTIONS = [
     title: "AI & tech funds",
     sub: "Broad baskets instead of single stocks",
     assets: [
-      { name: "Semiconductor ETF", symbol: "NASDAQ:SMH", tag: "ETF", cls: "ai",
+      { name: "Semiconductor ETF", symbol: "NASDAQ:SMH", news: "semiconductor stocks", tag: "ETF", cls: "ai",
         blurb: "VanEck fund holding the largest chip companies.",
         facts: { "What it holds": "About 25 large semiconductor companies, heavily weighted to Nvidia and TSMC.",
                  "Why watch it": "A quick read on the whole chip sector.", "Note": "Concentrated: a few names drive most of the move." } },
-      { name: "Robotics & AI ETF", symbol: "NASDAQ:BOTZ", tag: "ETF", cls: "ai",
+      { name: "Robotics & AI ETF", symbol: "NASDAQ:BOTZ", news: "robotics stocks", tag: "ETF", cls: "ai",
         blurb: "Global X fund for robotics, automation and AI companies.",
         facts: { "What it holds": "Robotics, industrial automation and AI firms worldwide.",
                  "Why watch it": "Covers the physical side of AI: robots and factory automation.", "Note": "Includes many non-US companies." } },
-      { name: "AI & Tech ETF", symbol: "NASDAQ:AIQ", tag: "ETF", cls: "ai",
+      { name: "AI & Tech ETF", symbol: "NASDAQ:AIQ", news: "AI stocks", tag: "ETF", cls: "ai",
         blurb: "Global X fund for companies that build or use AI.",
         facts: { "What it holds": "A broad mix of AI developers and adopters across software, chips and internet.",
                  "Why watch it": "Less concentrated than a chip fund.", "Note": "Overlaps heavily with big tech." } },
-      { name: "Nasdaq 100", symbol: "NASDAQ:QQQ", tag: "Index", cls: "ai",
+      { name: "Nasdaq 100", symbol: "NASDAQ:QQQ", news: "Nasdaq 100", tag: "Index", cls: "ai",
         blurb: "The 100 largest non-financial Nasdaq stocks. The tech benchmark.",
         facts: { "What it holds": "Apple, Microsoft, Nvidia, Amazon, Alphabet, Meta and others.",
                  "Why watch it": "The baseline to compare any AI stock or fund against.", "Note": "Tracks the Nasdaq-100 index." } },
@@ -331,7 +354,7 @@ const SECTIONS = [
         facts: { "What it does": "Power generation and retail electricity.",
                  "AI angle": "Benefits from rising demand and prices as data centers come online.",
                  "Watch for": "Power demand growth and data center contracts." } },
-      { name: "Uranium ETF", symbol: "AMEX:URA", tag: "ETF", cls: "ai",
+      { name: "Uranium ETF", symbol: "AMEX:URA", news: "uranium stocks", tag: "ETF", cls: "ai",
         blurb: "Global X fund for uranium miners and nuclear companies.",
         facts: { "What it holds": "Uranium miners and nuclear component makers.",
                  "Why watch it": "Nuclear is a big part of the plan to power AI data centers.",
@@ -368,7 +391,7 @@ const SECTIONS = [
         facts: { "What it does": "Electron launches, the larger Neutron rocket in development, and spacecraft components.",
                  "Why watch it": "Often seen as the main public launch competitor to SpaceX.",
                  "Risks": "Neutron's schedule and the high valuation that comes with being a space favourite." } },
-      { name: "Planet Labs", symbol: "NYSE:PL", tag: "Space",
+      { name: "Planet Labs", symbol: "NYSE:PL", news: "Planet Labs stock", tag: "Space",
         blurb: "Daily satellite imagery of the whole Earth.",
         facts: { "What it does": "Runs a large fleet of imaging satellites and sells the data to governments and businesses.",
                  "Why watch it": "Defence, agriculture and mapping customers increasingly pair its imagery with AI analysis.",
@@ -395,7 +418,7 @@ const SECTIONS = [
         facts: { "What it does": "Sells access to annealing quantum computers aimed at scheduling, logistics and similar problems, and is moving into gate-model systems through its Quantum Circuits acquisition.",
                  "Why watch it": "Has paying commercial customers today, unlike most of the sector.",
                  "Risks": "Ongoing losses, share issuance, and a very volatile stock. Moved its listing from NYSE to Nasdaq in July 2026." } },
-      { name: "Quantum ETF", symbol: "NASDAQ:QTUM", tag: "ETF",
+      { name: "Quantum ETF", symbol: "NASDAQ:QTUM", news: "quantum computing stocks", tag: "ETF",
         blurb: "Defiance fund for quantum computing and related tech companies.",
         facts: { "What it holds": "Quantum hardware makers plus large chip and software companies working on quantum.",
                  "Why watch it": "Spreads the risk instead of betting on one small quantum company.",
@@ -419,6 +442,8 @@ const DATE_RANGES = ["1d|1", "5d|15", "1m|30", "3m|60", "12m|1D", "60m|1W", "all
 const TV = "https://s3.tradingview.com/external-embedding/";
 /* High/low prices, refreshed every ~15 min by .github/workflows/hilo.yml */
 const HILO_URL = "https://raw.githubusercontent.com/sraza007/stock/data/hilo.json";
+/* Biggest moves and headlines, refreshed hourly by .github/workflows/moves.yml */
+const MOVES_URL = "https://raw.githubusercontent.com/sraza007/stock/moves/";
 
 function store(k, v) {
   try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; }
@@ -578,6 +603,7 @@ function setRange(key) {
   rangeBox.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.key === key));
   charts.forEach(c => { if (c.loaded) miniChart(c.el, c.symbol, c.name); });
   renderHilo();
+  if (modal.open && openAsset) { modalChart(openAsset); renderWhy(); }
 }
 
 /* TradingView only accepts certain time zone IDs; anything else falls back to UTC.
@@ -598,7 +624,17 @@ function chartTZ() {
 
 /* Detail modal: symbol info + full chart (has 1D, 5D/week, 1M ... All) */
 const modal = document.getElementById("modal");
+let openAsset = null;
+function modalChart(asset) {
+  embed(document.getElementById("m-chart"), "embed-widget-advanced-chart.js", {
+    autosize: true, symbol: asset.symbol, interval: cur().int, range: cur().adv,
+    timezone: chartTZ(), theme: "light", style: "3", locale: "en",
+    allow_symbol_change: false, hide_side_toolbar: true, withdateranges: true,
+    calendar: false, support_host: "https://www.tradingview.com"
+  });
+}
 function openModal(asset) {
+  openAsset = asset;
   document.getElementById("m-title").textContent = asset.name;
   document.getElementById("m-sym").textContent = asset.symbol;
   const mh = document.getElementById("m-hilo");
@@ -607,12 +643,8 @@ function openModal(asset) {
   embed(document.getElementById("m-info"), "embed-widget-symbol-info.js", {
     symbol: asset.symbol, width: "100%", locale: "en", colorTheme: "light", isTransparent: true
   });
-  embed(document.getElementById("m-chart"), "embed-widget-advanced-chart.js", {
-    autosize: true, symbol: asset.symbol, interval: cur().int, range: cur().adv,
-    timezone: chartTZ(), theme: "light", style: "3", locale: "en",
-    allow_symbol_change: false, hide_side_toolbar: true, withdateranges: true,
-    calendar: false, support_host: "https://www.tradingview.com"
-  });
+  modalChart(asset);
+  renderWhy();
   document.getElementById("m-facts").innerHTML = Object.entries(asset.facts)
     .map(([k, v]) => `<div class="fact"><h4>${k}</h4><p>${v}</p></div>`).join("");
   modal.showModal();
@@ -621,10 +653,73 @@ function closeModal() {
   modal.close();
 }
 modal.addEventListener("close", () => {
+  openAsset = null;
   document.getElementById("m-chart").innerHTML = "";
   document.getElementById("m-info").innerHTML = "";
 });
 document.getElementById("m-close").onclick = closeModal;
+
+/* Why it moved: biggest up/down days (or weeks/months) in the range, with headlines from around then */
+const moves = {};   /* symbol -> { state: "loading" | "done", data } */
+const PERIOD = { "1d": "today", "5d": "over the last week", "1m": "over the last month", "3m": "over the last 3 months",
+                 "12m": "over the last year", "60m": "over the last 5 years", "all": "over its full history" };
+function esc(t) {
+  return String(t).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+}
+function chgHTML(v) {
+  const up = v >= 0;
+  return `<span class="chg ${up ? "up" : "down"}">${up ? "+" : "−"}${Math.abs(v).toFixed(1)}%</span>`;
+}
+function moveWhen(m) {
+  const d = new Date(m.t * 1000), o = { timeZone: "UTC" };
+  const yr = d.getUTCFullYear() !== new Date().getUTCFullYear();
+  if (m.bar === "1mo") return d.toLocaleDateString("en-US", { ...o, month: "long", year: "numeric" });
+  const day = d.toLocaleDateString("en-US", { ...o, month: "short", day: "numeric", ...(yr ? { year: "numeric" } : {}) });
+  return m.bar === "1wk" ? "Week of " + day : d.toLocaleDateString("en-US", { ...o, weekday: "short" }) + ", " + day;
+}
+function newsHTML(list) {
+  if (list === null || list === undefined) return `<p class="why-none">Headlines still loading. Check back in a few hours.</p>`;
+  if (!list.length) return `<p class="why-none">No headlines found for these dates.</p>`;
+  return `<ul class="why-news">` + list.filter(n => /^https:\/\//.test(n.u)).map(n =>
+    `<li><a href="${esc(n.u)}" target="_blank" rel="noopener noreferrer">${esc(n.h)}</a>${n.s ? `<span class="src">${esc(n.s)}</span>` : ""}</li>`).join("") + `</ul>`;
+}
+function renderWhy() {
+  const box = document.getElementById("m-why");
+  if (!openAsset) return;
+  const r = cur();
+  const btns = RANGES.map(x => `<button data-key="${x.key}" aria-pressed="${x.key === range}">${x.label}</button>`).join("");
+  let body;
+  const m = moves[openAsset.symbol];
+  if (!m) loadMoves(openAsset.symbol);
+  const v = m && m.data && m.data.ranges[range];
+  if (!v) {
+    body = `<p class="why-none">${!m || m.state === "loading" ? "Loading…" : "No move data for this range yet. It updates every few hours."}</p>`;
+  } else {
+    const word = v.chg >= 0 ? "up" : "down";
+    let sum = `<p class="why-sum">${esc(openAsset.name)} is ${word} <b class="mono">${Math.abs(v.chg).toFixed(1)}%</b> ${PERIOD[range]}.`;
+    if (range === "1d") {
+      body = sum + ` Latest headlines:</p>` + newsHTML(v.news);
+    } else {
+      const unit = v.moves[0] && v.moves[0].bar === "1mo" ? "months" : v.moves[0] && v.moves[0].bar === "1wk" ? "weeks" : "days";
+      body = sum + ` These were the biggest single ${unit} in that stretch, with headlines from around then:</p><ol class="why-list">` +
+        v.moves.map(m => `<li><div><div class="why-when">${moveWhen(m)}</div>${chgHTML(m.chg)}</div>${newsHTML(m.news)}</li>`).join("") + `</ol>`;
+    }
+    body += `<p class="why-note">Headlines are from Google News around each date. They point to likely reasons, not confirmed ones, and the % figures are from closing prices so they can differ a little from the chart.</p>`;
+  }
+  box.innerHTML = `<div class="why-head"><h3>Why it moved · ${r.label}</h3><div class="seg" role="group" aria-label="Time range">${btns}</div></div>` + body;
+  box.querySelectorAll(".seg button").forEach(b => b.onclick = () => setRange(b.dataset.key));
+}
+async function loadMoves(symbol) {
+  const m = moves[symbol] = { state: "loading", data: null };
+  try {
+    const f = symbol.replace(/[^A-Za-z0-9]/g, "_") + ".json";
+    const r = await fetch(MOVES_URL + f + "?t=" + Math.floor(Date.now() / 600000), { cache: "no-store" });
+    if (r.ok) m.data = await r.json();
+  } catch (e) { /* no data yet */ }
+  m.state = "done";
+  setTimeout(() => { if (moves[symbol] === m) delete moves[symbol]; }, 30 * 60 * 1000);  /* refetch later */
+  if (openAsset && openAsset.symbol === symbol) renderWhy();
+}
 
 loadHilo();
 setInterval(loadHilo, 5 * 60 * 1000);

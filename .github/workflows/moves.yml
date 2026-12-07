@@ -1,0 +1,42 @@
+name: Update "why it moved" headlines
+
+on:
+  schedule:
+    - cron: "17 * * * *"   # hourly; each run looks up a few dozen new headlines
+  workflow_dispatch:          # lets you run it by hand from the Actions tab
+  push:
+    branches: [main]
+    paths: [index.html, scripts/fetch_moves.py]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: moves
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Fetch moves and headlines
+        run: |
+          mkdir -p out
+          # reuse headlines already found, so only new moves are searched
+          curl -sfL -o prev_cache.json "https://raw.githubusercontent.com/${{ github.repository }}/moves/cache.json" || echo '{}' > prev_cache.json
+          python scripts/fetch_moves.py index.html prev_cache.json out
+      - name: Publish to the moves branch
+        # Its own branch, because the high/low job force-pushes the data branch.
+        run: |
+          cd out
+          git init -q -b moves
+          git config user.name "github-actions[bot]"
+          git config user.email "41898333+github-actions[bot]@users.noreply.github.com"
+          git add *.json
+          git commit -q -m "Moves and headlines $(date -u +%FT%TZ)"
+          git push -fq "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" moves
