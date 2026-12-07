@@ -28,7 +28,7 @@ UA = {"User-Agent": "Mozilla/5.0 (markets-board moves)"}
 PLAN = {"5d": ("1d", 2), "1m": ("1d", 3), "3m": ("1d", 3),
         "12m": ("1d", 3), "60m": ("1wk", 3), "all": ("1mo", 3)}
 # daily price-ticker stories that never explain anything
-JUNK = re.compile(r"price (today|prediction|forecast|update)|current price|live price|price of .+ (for|on|as of) |"
+JUNK = re.compile(r"price (today|prediction|forecast|update|range on)|current price|live price|price of .+ (for|on|as of) |"
                   r"\b(today|now)\b.*\bprice\b.*\d{4}$|stock quote|price chart", re.I)
 
 
