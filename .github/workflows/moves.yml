@@ -5,7 +5,7 @@ on:
     - cron: "17 * * * *"   # hourly; each run looks up a few dozen new headlines
   workflow_dispatch:          # lets you run it by hand from the Actions tab
   push:
-    branches: [main, add-move-reasons]  # TEMP: branch entry removed before merge
+    branches: [main]
     paths: [index.html, scripts/fetch_moves.py]
 
 permissions:

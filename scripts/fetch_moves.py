@@ -26,7 +26,10 @@ UA = {"User-Agent": "Mozilla/5.0 (markets-board moves)"}
 
 # range key -> (bar size, how many biggest moves to explain)
 PLAN = {"5d": ("1d", 2), "1m": ("1d", 3), "3m": ("1d", 3),
-        "12m": ("1d", 4), "60m": ("1wk", 4), "all": ("1mo", 4)}
+        "12m": ("1d", 3), "60m": ("1wk", 3), "all": ("1mo", 3)}
+# daily price-ticker stories that never explain anything
+JUNK = re.compile(r"price (today|prediction|forecast|update)|current price|live price|price of .+ (for|on|as of) |"
+                  r"\b(today|now)\b.*\bprice\b.*\d{4}$|stock quote|price chart", re.I)
 
 
 def get(url, tries=3):
@@ -105,7 +108,7 @@ def news(query, after=None, before=None):
         if src and title.endswith(" - " + src):
             title = title[: -len(src) - 3]
         key = title.lower()[:60]
-        if not title or not link.startswith("https://") or key in seen:
+        if not title or not link.startswith("https://") or key in seen or JUNK.search(title):
             continue
         seen.add(key)
         out.append({"h": title, "s": src, "u": link, "t": int(when.timestamp())})
@@ -143,7 +146,7 @@ def one(name, sym, query, cache, used, budget):
     def headlines(key, fetch):
         hit = cache.get(key)
         # recent moves can still be getting coverage, so refresh those for 3 days
-        fresh = hit and (hit.get("final") or now - hit["at"] < 6 * 3600)
+        fresh = hit and (hit.get("final") or now - hit["at"] < 12 * 3600)
         if fresh:
             used[key] = hit
             return hit["news"]
@@ -218,7 +221,9 @@ def main(index_path, prev_path, out_dir):
     used, data, failed = {}, {}, []
     budget = Budget(MAX_FETCHES)
     items = assets(html)
-    for name, sym, query in items:
+    # Start at a different asset each hour so a throttled run doesn't always starve the same ones
+    k = (int(time.time()) // 3600) % max(len(items), 1)
+    for name, sym, query in items[k:] + items[:k]:
         try:
             data[sym] = one(name, sym, query, cache, used, budget)
         except Exception as e:
