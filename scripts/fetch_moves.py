@@ -218,6 +218,8 @@ def main(index_path, prev_path, out_dir):
         cache = prev.get("cache", {})
     except Exception:
         cache = {}
+    for hit in cache.values():   # apply the current junk filter to saved headlines too
+        hit["news"] = [n for n in hit["news"] if not JUNK.search(n["h"])]
     used, data, failed = {}, {}, []
     budget = Budget(MAX_FETCHES)
     items = assets(html)
