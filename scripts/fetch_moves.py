@@ -19,7 +19,8 @@ from email.utils import parsedate_to_datetime
 from fetch_hilo import yahoo_symbol, months_ago
 
 DAY = 86400
-MAX_FETCHES = 350      # new Google News searches per run
+MAX_FETCHES = 60       # new Google News searches per run (it throttles after ~20 quick ones)
+PAUSE = 4              # seconds between searches
 NEWS_PER_MOVE = 3
 UA = {"User-Agent": "Mozilla/5.0 (markets-board moves)"}
 
@@ -125,7 +126,7 @@ def assets(html):
 
 class Budget:
     def __init__(self, n):
-        self.left, self.blocked = n, False
+        self.left, self.blocked, self.waited = n, False, False
 
     def ok(self):
         return self.left > 0 and not self.blocked
@@ -152,8 +153,15 @@ def one(name, sym, query, cache, used, budget):
             return hit["news"] if hit else None
         try:
             budget.left -= 1
-            items = fetch()
-            time.sleep(1.5)
+            try:
+                items = fetch()
+            except RateLimited:
+                if budget.waited:
+                    raise
+                budget.waited = True   # back off once, then give up for this run
+                time.sleep(90)
+                items = fetch()
+            time.sleep(PAUSE)
         except RateLimited:
             budget.blocked = True
             print("Google News rate limit hit; the rest fills in next run", file=sys.stderr)

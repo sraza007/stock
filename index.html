@@ -442,7 +442,7 @@ const DATE_RANGES = ["1d|1", "5d|15", "1m|30", "3m|60", "12m|1D", "60m|1W", "all
 const TV = "https://s3.tradingview.com/external-embedding/";
 /* High/low prices, refreshed every ~15 min by .github/workflows/hilo.yml */
 const HILO_URL = "https://raw.githubusercontent.com/sraza007/stock/data/hilo.json";
-/* Biggest moves and headlines, refreshed every 3 hours by .github/workflows/moves.yml */
+/* Biggest moves and headlines, refreshed hourly by .github/workflows/moves.yml */
 const MOVES_URL = "https://raw.githubusercontent.com/sraza007/stock/moves/";
 
 function store(k, v) {
