@@ -42,7 +42,7 @@ BROWSER = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/
            "Accept": "application/json, text/plain, */*", "Accept-Language": "en-US,en;q=0.9",
            "Accept-Encoding": "gzip", "Origin": "https://www.nasdaq.com", "Referer": "https://www.nasdaq.com/"}
 # The SEC asks automated clients to identify themselves with a contact address
-SEC = {"User-Agent": "markets-board github.com/sraza007/stock 41898333+github-actions[bot]@users.noreply.github.com",
+SEC = {"User-Agent": "MarketsBoard sraza007@users.noreply.github.com", "Accept": "application/json, */*",
        "Accept-Encoding": "gzip"}
 YAHOO = {"User-Agent": "Mozilla/5.0 (markets-board under5)"}
 EXCHANGES = {"nasdaq": "NASDAQ", "nyse": "NYSE", "amex": "AMEX"}
