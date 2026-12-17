@@ -130,6 +130,7 @@ def money(v):
 
 
 DEBUG_LEFT = [2]
+SAMPLES = []
 
 
 def revenue(t):
@@ -139,6 +140,7 @@ def revenue(t):
     if DEBUG_LEFT[0] > 0:
         DEBUG_LEFT[0] -= 1
         print(f"sample revenue response for {t}: {json.dumps(d)[:1500]}")
+        SAMPLES.append({"t": t, "raw": d})
     table = ((d or {}).get("data") or {}).get("revenueTable") or {}
     headers = table.get("headers") or {}
     cols = [k for k in headers if k != "value1"]   # one column per fiscal year, newest first
@@ -227,6 +229,8 @@ def main(prev_path, out_path, prev_cache_path="prev_rev_cache.json", cache_out="
     except Exception:
         rcache = {}
     rcache = {k: v for k, v in rcache.items() if now - v.get("at", 0) < REV_CACHE_DAYS * DAY}
+    for k in ("RUM", "ONDS", "JOBY"):   # TEMP: force fresh lookups to capture raw samples
+        rcache.pop(k, None)
 
     def cached_revenue(t):
         if t in rcache:
@@ -246,7 +250,7 @@ def main(prev_path, out_path, prev_cache_path="prev_rev_cache.json", cache_out="
     # Growth list: cheap, liquid enough, and revenue rising fast
     pool = [s for s in stocks.values()
             if MIN_PRICE <= s["price"] < MAX_PRICE and s["cap"] >= MIN_CAP and s["vol"] >= MIN_VOLUME]
-    pool.sort(key=lambda s: -s["cap"])
+    pool.sort(key=lambda s: (s["t"] not in ("RUM", "ONDS", "JOBY"), -s["cap"]))  # TEMP
     pool = pool[:MAX_REVENUE_LOOKUPS]
     print(f"revenue for {len(pool)} stocks, {sum(1 for s in pool if s['t'] in rcache)} already cached")
     g_cands, rev_ok, rev_fail, skipped = [], 0, 0, 0
@@ -368,7 +372,7 @@ def main(prev_path, out_path, prev_cache_path="prev_rev_cache.json", cache_out="
     with open(out_path, "w", encoding="utf-8") as f:
         json.dump(doc, f, separators=(",", ":"))
     with open(cache_out, "w", encoding="utf-8") as f:
-        json.dump({"updated": now, "rev": rcache}, f, separators=(",", ":"))
+        json.dump({"updated": now, "rev": rcache, "samples": SAMPLES}, f, separators=(",", ":"))
     print(f"Wrote {len(out)} stocks ({sum(1 for s in out if s.get('growth'))} growth, "
           f"{sum(1 for s in out if s.get('new'))} new) from {len(stocks)} screened")
 
