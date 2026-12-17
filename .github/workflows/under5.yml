@@ -5,7 +5,7 @@ on:
     - cron: "41 */3 * * *"   # every 3 hours; GitHub may run this a few minutes late
   workflow_dispatch:          # lets you run it by hand from the Actions tab
   push:
-    branches: [main, add-under5-tab]   # TEMP: test run from the PR branch
+    branches: [main]
     paths: [scripts/fetch_under5.py]
 
 permissions:

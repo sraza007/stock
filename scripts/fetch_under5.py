@@ -28,13 +28,15 @@ MIN_PRICE, MAX_PRICE = 1.00, 5.00   # under $1 risks delisting, so the growth li
 MIN_CAP = 100e6                     # market cap floor for the growth list (filters out shells)
 MIN_VOLUME = 200_000                # shares traded on the last session, so it can actually be bought and sold
 MIN_REV_GROWTH = 25                 # % revenue growth vs. a year earlier
-MIN_QTR_REVENUE = 3e6               # skip tiny revenue bases where +500% means little
+MIN_QTR_REVENUE = 10e6              # latest quarter; Nasdaq rounds to whole $ millions, so small
+MIN_QTR_REVENUE_AGO = 3e6           # bases would give rough growth figures
 MAX_GROWTH = 24                     # cards in the growth list
 NEW_DAYS = 365                      # "new listing" window
 NEW_MIN_CAP = 25e6
 MAX_NEW = 12
 NEWS_PER_STOCK = 5
 NEWS_PAUSE = 6                    # seconds between Google News searches (it throttles quick bursts)
+CACHE_VERSION = 2                 # bump when the revenue rules change, to drop old lookups
 REV_CACHE_DAYS = 5               # revenue only changes quarterly, so reuse lookups for a few days
 REVENUE_MINUTES = 9                # time limit for that step
 MAX_REVENUE_LOOKUPS = 450        # biggest first; keeps a run to a few minutes
@@ -130,7 +132,6 @@ def money(v):
 
 
 DEBUG_LEFT = [2]
-SAMPLES = []
 
 
 def revenue(t):
@@ -140,7 +141,6 @@ def revenue(t):
     if DEBUG_LEFT[0] > 0:
         DEBUG_LEFT[0] -= 1
         print(f"sample revenue response for {t}: {json.dumps(d)[:1500]}")
-        SAMPLES.append({"t": t, "raw": d})
     table = ((d or {}).get("data") or {}).get("revenueTable") or {}
     headers = table.get("headers") or {}
     cols = [k for k in headers if k != "value1"]   # one column per fiscal year, newest first
@@ -156,7 +156,7 @@ def revenue(t):
     for yi in range(len(cols) - 1):   # newest fiscal year that has a reported quarter
         for q, vals in reversed(revs):
             now, ago = vals[yi], vals[yi + 1]
-            if now and ago and ago > 0:
+            if now and ago and ago >= MIN_QTR_REVENUE_AGO:
                 label = re.sub(r"\s*\(.*?\)", "", q).strip()
                 return {"g": round((now / ago - 1) * 100, 1), "now": now, "q": True,
                         "per": f"{label} quarter, FY{year(cols[yi])} vs FY{year(cols[yi + 1])}"}
@@ -225,12 +225,11 @@ def news(name):
 def main(prev_path, out_path, prev_cache_path="prev_rev_cache.json", cache_out="rev_cache.json"):
     now = int(time.time())
     try:
-        rcache = json.load(open(prev_cache_path, encoding="utf-8")).get("rev", {})
+        old = json.load(open(prev_cache_path, encoding="utf-8"))
+        rcache = old.get("rev", {}) if old.get("v") == CACHE_VERSION else {}
     except Exception:
         rcache = {}
     rcache = {k: v for k, v in rcache.items() if now - v.get("at", 0) < REV_CACHE_DAYS * DAY}
-    for k in ("RUM", "ONDS", "JOBY"):   # TEMP: force fresh lookups to capture raw samples
-        rcache.pop(k, None)
 
     def cached_revenue(t):
         if t in rcache:
@@ -250,7 +249,7 @@ def main(prev_path, out_path, prev_cache_path="prev_rev_cache.json", cache_out="
     # Growth list: cheap, liquid enough, and revenue rising fast
     pool = [s for s in stocks.values()
             if MIN_PRICE <= s["price"] < MAX_PRICE and s["cap"] >= MIN_CAP and s["vol"] >= MIN_VOLUME]
-    pool.sort(key=lambda s: (s["t"] not in ("RUM", "ONDS", "JOBY"), -s["cap"]))  # TEMP
+    pool.sort(key=lambda s: -s["cap"])
     pool = pool[:MAX_REVENUE_LOOKUPS]
     print(f"revenue for {len(pool)} stocks, {sum(1 for s in pool if s['t'] in rcache)} already cached")
     g_cands, rev_ok, rev_fail, skipped = [], 0, 0, 0
@@ -372,7 +371,7 @@ def main(prev_path, out_path, prev_cache_path="prev_rev_cache.json", cache_out="
     with open(out_path, "w", encoding="utf-8") as f:
         json.dump(doc, f, separators=(",", ":"))
     with open(cache_out, "w", encoding="utf-8") as f:
-        json.dump({"updated": now, "rev": rcache, "samples": SAMPLES}, f, separators=(",", ":"))
+        json.dump({"v": CACHE_VERSION, "updated": now, "rev": rcache}, f, separators=(",", ":"))
     print(f"Wrote {len(out)} stocks ({sum(1 for s in out if s.get('growth'))} growth, "
           f"{sum(1 for s in out if s.get('new'))} new) from {len(stocks)} screened")
 
