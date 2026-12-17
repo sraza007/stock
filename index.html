@@ -607,7 +607,7 @@ function firstSentences(t, max) {
 }
 function u5Asset(x) {
   const why = [];
-  if (x.rev) why.push(`Revenue ${x.rev.g >= 0 ? "up" : "down"} ${Math.abs(x.rev.g).toFixed(0)}% (${x.rev.per}), from SEC filings.`);
+  if (x.rev) why.push(`Revenue ${x.rev.g >= 0 ? "up" : "down"} ${Math.abs(x.rev.g).toFixed(0)}% (${x.rev.per}), from company filings.`);
   if (x.new && x.first) why.push(`New listing: first traded ${fmtDate(x.first)}.`);
   const facts = {
     "What it does": x.desc ? esc(firstSentences(x.desc, 600)) : esc([x.industry, x.sector].filter(Boolean).join(", ") || "No description available yet."),

@@ -2,12 +2,12 @@
 
 Two lists, rebuilt on every run so new companies show up on their own:
   growth  priced $1-$5, market cap and volume above a floor, and revenue up
-          at least MIN_REV_GROWTH % on a year earlier (from SEC filings)
+          at least MIN_REV_GROWTH % on a year earlier
   new     started trading in the last NEW_DAYS days and priced under $5
 
 Sources (all free, no API keys):
   Nasdaq stock screener   every US-listed stock: price, market cap, volume, IPO year
-  SEC XBRL frames         reported revenue for every US filer, one file per quarter
+  Nasdaq revenue tables   quarterly revenue by fiscal year, from company filings
   Yahoo chart             first trading day and 3-month change (same endpoint as fetch_hilo)
   Nasdaq company profile  what the company does
   Google News RSS         latest headlines
@@ -34,6 +34,7 @@ NEW_DAYS = 365                      # "new listing" window
 NEW_MIN_CAP = 25e6
 MAX_NEW = 12
 NEWS_PER_STOCK = 5
+MAX_REVENUE_LOOKUPS = 450        # biggest first; keeps a run to a few minutes
 # ---------------------------------------------------------------------
 
 DAY = 86400
@@ -41,15 +42,10 @@ BROWSER = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/
                          "Chrome/131.0 Safari/537.36",
            "Accept": "application/json, text/plain, */*", "Accept-Language": "en-US,en;q=0.9",
            "Accept-Encoding": "gzip", "Origin": "https://www.nasdaq.com", "Referer": "https://www.nasdaq.com/"}
-# The SEC asks automated clients to identify themselves with a contact address
-SEC = {"User-Agent": "MarketsBoard sraza007@users.noreply.github.com", "Accept": "application/json, */*",
-       "Accept-Encoding": "gzip"}
 YAHOO = {"User-Agent": "Mozilla/5.0 (markets-board under5)"}
 EXCHANGES = {"nasdaq": "NASDAQ", "nyse": "NYSE", "amex": "AMEX"}
 # warrants, rights, units, preferreds and notes trade under their own symbols; skip them
 NOT_COMMON = re.compile(r"\b(warrants?|rights?|units?|preferred|notes? due|debentures?|subordinated)\b|%", re.I)
-REV_TAGS = [("us-gaap", "Revenues"), ("us-gaap", "RevenueFromContractWithCustomerExcludingAssessedTax"),
-            ("us-gaap", "SalesRevenueNet"), ("ifrs-full", "Revenue")]
 JUNK_NEWS = re.compile(r"price (today|prediction|forecast|target)|stock quote|price chart|penny stocks? to (buy|watch)", re.I)
 
 
@@ -113,45 +109,62 @@ def universe():
     return out
 
 
-# ---------------- revenue growth from SEC filings ----------------
-def frame(tax, tag, period):
-    body = get(f"https://data.sec.gov/api/xbrl/frames/{tax}/{tag}/USD/{period}.json", SEC)
-    time.sleep(0.25)   # SEC allows 10 requests a second
-    return {d["cik"]: d["val"] for d in json.loads(body)["data"]} if body else {}
+# ---------------- revenue growth (Nasdaq's revenue tables, from company filings) ----------------
+def nasdaq(path):
+    body = get("https://api.nasdaq.com/api" + path, BROWSER)
+    time.sleep(0.35)
+    return json.loads(body) if body else {}
 
 
-def quarters(now):
-    """The two most recent calendar quarters that ended at least 45 days ago, newest first."""
-    d = datetime.fromtimestamp(now - 45 * DAY, timezone.utc)
-    y, q = d.year, (d.month - 1) // 3   # q = last fully ended quarter (0 means Q4 of last year)
-    if q == 0:
-        y, q = y - 1, 4
-    out = []
-    for _ in range(2):
-        out.append((y, q))
-        y, q = (y, q - 1) if q > 1 else (y - 1, 4)
-    return out
+def money(v):
+    """'$12,345' / '$1.2B' / '$345.6M' / '12,345(m)' -> float (units only need to be consistent)"""
+    v = str(v or "").strip()
+    n = num(v.split("(")[0])
+    if n is None:
+        return None
+    u = v.upper()
+    return n * (1e9 if "B" in u else 1e6 if "M" in u else 1e3 if "K" in u else 1)
 
 
-def revenue_growth(now):
-    """cik -> {"g": % growth, "now": latest revenue, "per": label}"""
-    tickers = json.loads(get("https://www.sec.gov/files/company_tickers.json", SEC))
-    cik_of = {v["ticker"].upper().replace("-", "."): v["cik_str"] for v in tickers.values()}
-    found = {}
-    pairs = [(f"CY{y}Q{q}", f"CY{y - 1}Q{q}", f"Q{q} {y} vs Q{q} {y - 1}", MIN_QTR_REVENUE) for y, q in quarters(now)]
-    last_year = datetime.fromtimestamp(now, timezone.utc).year - 1
-    pairs.append((f"CY{last_year}", f"CY{last_year - 1}", f"{last_year} vs {last_year - 1}", MIN_QTR_REVENUE * 4))
-    for cur, prev, label, floor in pairs:
-        for tax, tag in REV_TAGS:
-            if tax == "ifrs-full" and "Q" in cur:
-                continue   # foreign filers only report yearly
-            a, b = frame(tax, tag, cur), frame(tax, tag, prev)
-            for cik, v in a.items():
-                if cik in found or cik not in b or b[cik] <= 0 or v < floor:
-                    continue
-                found[cik] = {"g": round((v / b[cik] - 1) * 100, 1), "now": v, "per": label}
-        print(f"revenue {label}: {len(found)} companies so far")
-    return cik_of, found
+DEBUG_LEFT = [2]
+
+
+def revenue(t):
+    """{"g": % growth, "now": latest revenue, "per": label} from the latest quarter vs. a year earlier,
+    falling back to the last two fiscal years."""
+    d = nasdaq(f"/company/{urllib.parse.quote(t)}/revenue?limit=1")
+    if DEBUG_LEFT[0] > 0:
+        DEBUG_LEFT[0] -= 1
+        print(f"sample revenue response for {t}: {json.dumps(d)[:1500]}")
+    table = ((d or {}).get("data") or {}).get("revenueTable") or {}
+    headers = table.get("headers") or {}
+    cols = [k for k in headers if k != "value1"]   # one column per fiscal year, newest first
+    quarter, revs = None, []
+    for row in table.get("rows") or []:
+        label = (row.get("value1") or "").strip()
+        if label.lower().startswith("revenue") and quarter:
+            revs.append((quarter, [money(row.get(c)) for c in cols]))
+        elif label and not re.match(r"(eps|dividends?)", label, re.I):
+            quarter = label
+    revs = [(q, v) for q, v in revs if not q.upper().startswith("TTM")]
+    for yi in range(len(cols) - 1):   # newest fiscal year that has a reported quarter
+        for q, vals in reversed(revs):
+            now, ago = vals[yi], vals[yi + 1]
+            if now and ago and ago > 0:
+                label = re.sub(r"\s*\(.*?\)", "", q).strip()
+                return {"g": round((now / ago - 1) * 100, 1), "now": now, "q": True,
+                        "per": f"{label} quarter, FY{headers[cols[yi]]} vs FY{headers[cols[yi + 1]]}"}
+    # fallback: annual income statement
+    d = nasdaq(f"/company/{urllib.parse.quote(t)}/financials?frequency=1")
+    inc = ((d or {}).get("data") or {}).get("incomeStatementTable") or {}
+    h = inc.get("headers") or {}
+    for row in inc.get("rows") or []:
+        if (row.get("value1") or "").strip().lower() == "total revenue":
+            a, b = money(row.get("value2")), money(row.get("value3"))
+            if a and b and b > 0:
+                return {"g": round((a / b - 1) * 100, 1), "now": a * 1000, "q": False,
+                        "per": f"fiscal year to {h.get('value2', '')} vs prior year"}
+    return None
 
 
 # ---------------- per-stock details ----------------
@@ -213,20 +226,30 @@ def main(prev_path, out_path):
     stocks = universe()
     if len(stocks) < 2000:
         sys.exit(f"Only {len(stocks)} stocks from the Nasdaq screener; not publishing")
-    cik_of, growth = revenue_growth(now)
-    if len(growth) < 500:
-        sys.exit(f"Only {len(growth)} companies with revenue data; not publishing")
-
     # Growth list: cheap, liquid enough, and revenue rising fast
-    g_cands = []
-    for s in stocks.values():
-        if not (MIN_PRICE <= s["price"] < MAX_PRICE and s["cap"] >= MIN_CAP and s["vol"] >= MIN_VOLUME):
+    pool = [s for s in stocks.values()
+            if MIN_PRICE <= s["price"] < MAX_PRICE and s["cap"] >= MIN_CAP and s["vol"] >= MIN_VOLUME]
+    pool.sort(key=lambda s: -s["cap"])
+    pool = pool[:MAX_REVENUE_LOOKUPS]
+    print(f"looking up revenue for {len(pool)} stocks")
+    g_cands, rev_ok, rev_fail = [], 0, 0
+    for s in pool:
+        try:
+            rev = revenue(s["t"])
+        except Exception as e:
+            rev_fail += 1
+            print(f"revenue failed {s['t']}: {e}", file=sys.stderr)
             continue
-        rev = growth.get(cik_of.get(s["t"].upper()))
-        if rev and rev["g"] >= MIN_REV_GROWTH:
+        if not rev:
+            continue
+        rev_ok += 1
+        small = rev["now"] < (MIN_QTR_REVENUE if rev["q"] else MIN_QTR_REVENUE * 4)
+        if rev["g"] >= MIN_REV_GROWTH and not small:
             g_cands.append({**s, "rev": rev})
+    print(f"revenue found for {rev_ok}, failed {rev_fail}; growth candidates: {len(g_cands)}")
+    if rev_ok < len(pool) // 4:
+        sys.exit("Too few revenue lookups worked; not publishing")
     g_cands.sort(key=lambda s: s["rev"]["g"], reverse=True)
-    print(f"growth candidates: {len(g_cands)}")
 
     # New listings: IPO year this year or last, then confirmed by the first trading day
     this_year = datetime.fromtimestamp(now, timezone.utc).year
@@ -267,7 +290,10 @@ def main(prev_path, out_path):
         s = details(s)
         if s and s.get("first") and now - s["first"] <= NEW_DAYS * DAY and s["price"] < MAX_PRICE:
             s["new"] = True
-            s["rev"] = growth.get(cik_of.get(s["t"].upper()))
+            try:
+                s["rev"] = revenue(s["t"])
+            except Exception:
+                s["rev"] = None
             picked[s["sym"]] = s
     if failed > 20 and failed > len(picked):
         sys.exit(f"Yahoo chart failed for {failed} stocks; not publishing")
