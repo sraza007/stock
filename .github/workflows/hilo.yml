@@ -24,7 +24,9 @@ jobs:
       - name: Fetch prices
         run: |
           mkdir -p out
-          python scripts/fetch_hilo.py index.html out/hilo.json
+          # stocks in the "Under $5" screen get high/low too
+          curl -sfL -o under5.json "https://raw.githubusercontent.com/${{ github.repository }}/under5/under5.json" || echo '{}' > under5.json
+          python scripts/fetch_hilo.py index.html out/hilo.json under5.json
       - name: Publish to the data branch
         # One commit, force-pushed, so main's history stays clean and the
         # Pages site doesn't redeploy every 15 minutes.

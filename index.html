@@ -130,6 +130,19 @@
   .why-none { color: var(--muted); font-size: 13px; margin: 0; }
   .why-note { margin: 12px 0 0; font-size: 12px; color: var(--muted); }
 
+  /* Under $5 */
+  .u5-bar { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin: -4px 0 14px; }
+  .u5-bar .seg button { font-size: 12px; padding: 5px 12px; }
+  .u5-note { margin: 0; font-size: 13px; color: var(--muted); flex: 1 1 320px; }
+  .u5-warn { background: var(--white); border: 1px solid var(--line); border-left: 4px solid var(--yellow); border-radius: 10px; padding: 10px 14px; font-size: 13px; margin: 0 0 14px; }
+  .u5-empty { color: var(--muted); font-size: 14px; padding: 20px 0; }
+  .tag.new { background: var(--yellow); }
+  .tag.grow { background: rgba(108, 203, 221, 0.3); }
+  .tags { display: flex; gap: 4px; flex-wrap: wrap; justify-content: end; }
+  .stats { font-family: "Geist Mono", ui-monospace, monospace; font-size: 12px; color: var(--midnight); display: flex; flex-wrap: wrap; gap: 2px 12px; }
+  .stats .up { color: #17703a; } .stats .down { color: #a3240f; }
+  .when-n { color: var(--muted); font-size: 12px; margin-left: 6px; white-space: nowrap; }
+
   footer { padding: 32px 0 40px; color: var(--muted); font-size: 12px; }
   footer a { color: var(--midnight); }
 
@@ -147,7 +160,7 @@
   <div class="wrap hero">
     <div>
       <h1>Markets <span>Board</span></h1>
-      <p>Bitcoin, precious metals, the companies building AI, and newer themes like space and quantum, in one place. Pick a time range, then click any card for the full chart and details.</p>
+      <p>Bitcoin, precious metals, the companies building AI, newer themes like space and quantum, and a live screen of stocks under $5, in one place. Pick a time range, then click any card for the full chart and details.</p>
     </div>
   </div>
 </header>
@@ -444,6 +457,8 @@ const TV = "https://s3.tradingview.com/external-embedding/";
 const HILO_URL = "https://raw.githubusercontent.com/sraza007/stock/data/hilo.json";
 /* Biggest moves and headlines, refreshed hourly by .github/workflows/moves.yml */
 const MOVES_URL = "https://raw.githubusercontent.com/sraza007/stock/moves/";
+/* Under $5 screen, rebuilt every few hours by .github/workflows/under5.yml */
+const U5_URL = "https://raw.githubusercontent.com/sraza007/stock/under5/under5.json";
 
 function store(k, v) {
   try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; }
@@ -547,6 +562,121 @@ const io = new IntersectionObserver(entries => {
   });
 }, { rootMargin: "300px" });
 charts.forEach(c => io.observe(c.el));
+
+/* ---------------- Under $5: built from the screen in under5.json ---------------- */
+let u5Data = null;
+let u5Filter = store("mb-u5") || "all";
+const U5_FILTERS = [["all", "All"], ["growth", "Growing revenue"], ["new", "New listings"]];
+(() => {
+  const a = document.createElement("a");
+  a.href = "#under5"; a.textContent = "Under $5";
+  nav.appendChild(a);
+  const s = document.createElement("section");
+  s.id = "under5";
+  s.innerHTML = `<div class="sec-head"><span class="bar"></span><h2>Under $5</h2><p>Screened automatically, so new names appear as they qualify</p></div>
+    <div class="u5-bar"><div class="seg" role="group" aria-label="Filter">${U5_FILTERS.map(([k, l]) =>
+      `<button data-f="${k}" aria-pressed="${k === u5Filter}">${l}</button>`).join("")}</div><p class="u5-note" id="u5-note"></p></div>
+    <p class="u5-warn">Cheap stocks are often cheap for a reason. These are small, volatile companies, many still lose money, and some issue new shares often. This is a screen to research from, not a list of picks.</p>
+    <div class="grid" id="u5-grid"><p class="u5-empty">Loading the screen…</p></div>`;
+  main.appendChild(s);
+  s.querySelectorAll(".seg button").forEach(b => b.onclick = () => {
+    u5Filter = b.dataset.f; store("mb-u5", u5Filter);
+    s.querySelectorAll(".seg button").forEach(x => x.setAttribute("aria-pressed", x === b));
+    renderU5();
+  });
+})();
+
+function fmtCap(v) {
+  if (!v) return "–";
+  return v >= 1e9 ? "$" + (v / 1e9).toFixed(1) + "B" : "$" + Math.round(v / 1e6) + "M";
+}
+function fmtPct(v) {
+  return `<span class="${v >= 0 ? "up" : "down"}">${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(0)}%</span>`;
+}
+function fmtDate(t) {
+  return new Date(t * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+}
+function firstSentences(t, max) {
+  if (!t) return "";
+  let out = "";
+  for (const s of t.match(/[^.!?]+[.!?]+(\s|$)/g) || [t]) {
+    if (out && (out + s).length > max) break;
+    out += s;
+  }
+  return out.length > max + 40 ? out.slice(0, max).replace(/\s\S*$/, "") + "…" : out.trim();
+}
+function u5Asset(x) {
+  const why = [];
+  if (x.rev) why.push(`Revenue ${x.rev.g >= 0 ? "up" : "down"} ${Math.abs(x.rev.g).toFixed(0)}% (${x.rev.per}), from SEC filings.`);
+  if (x.new && x.first) why.push(`New listing: first traded ${fmtDate(x.first)}.`);
+  const facts = {
+    "What it does": x.desc ? esc(firstSentences(x.desc, 600)) : esc([x.industry, x.sector].filter(Boolean).join(", ") || "No description available yet."),
+    "Why it's on the list": esc(why.join(" ")),
+    "Size and trading": esc(`Market cap ${fmtCap(x.cap)}. About ${Math.round(x.vol).toLocaleString("en-US")} shares traded in the last session.` +
+                            (x.country ? ` Based in ${x.country}.` : "")),
+    "Risks": "Small companies under $5 can move 10% or more in a day on little news. Check for ongoing losses, cash runway and recent share offerings before reading too much into the revenue growth."
+  };
+  return { name: x.name, symbol: x.sym, facts, u5: x };
+}
+function renderU5() {
+  const grid = document.getElementById("u5-grid");
+  const note = document.getElementById("u5-note");
+  for (let i = charts.length - 1; i >= 0; i--) if (charts[i].u5) { io.unobserve(charts[i].el); charts.splice(i, 1); }
+  if (!u5Data) {
+    grid.innerHTML = `<p class="u5-empty">The screen hasn't run yet. It refreshes every few hours.</p>`;
+    note.textContent = "";
+    return;
+  }
+  const r = u5Data.rules;
+  const hrs = Math.round((Date.now() / 1000 - u5Data.updated) / 3600);
+  note.textContent = `Updated ${hrs < 1 ? "within the hour" : hrs + (hrs === 1 ? " hour" : " hours") + " ago"}, from ${u5Data.screened.toLocaleString("en-US")} US-listed stocks. ` +
+    `Growing revenue: $${r.minPrice}–$${r.maxPrice}, market cap over ${fmtCap(r.minCap)}, revenue up ${r.minRevGrowth}%+ on a year ago. ` +
+    `New listings: started trading in the last 12 months, under $${r.maxPrice}.`;
+  const list = u5Data.stocks.filter(x => u5Filter === "all" || x[u5Filter]);
+  if (!list.length) { grid.innerHTML = `<p class="u5-empty">Nothing passes this screen right now.</p>`; return; }
+  grid.innerHTML = "";
+  const now = Date.now() / 1000;
+  list.forEach(x => {
+    const asset = u5Asset(x);
+    const tags = [];
+    if (now - x.since < 3 * 86400) tags.push(`<span class="tag new">Just added</span>`);
+    if (x.new) tags.push(`<span class="tag new">New listing</span>`);
+    if (x.rev && x.growth) tags.push(`<span class="tag grow">Revenue +${x.rev.g.toFixed(0)}%</span>`);
+    const stats = [`${fmtPrice(x.price)}`, `Cap ${fmtCap(x.cap)}`];
+    if (x.chg3m != null) stats.push(`3M ${fmtPct(x.chg3m)}`);
+    const blurb = x.desc ? firstSentences(x.desc, 150) : [x.industry, x.sector].filter(Boolean).join(" · ");
+    const card = document.createElement("article");
+    card.className = "card";
+    card.tabIndex = 0;
+    card.setAttribute("role", "button");
+    card.setAttribute("aria-label", `Open details for ${x.name}`);
+    card.innerHTML = `
+      <div class="card-top"><h3>${esc(x.name)} <span class="when-n mono">${esc(x.sym.split(":")[1])}</span></h3><span class="tags">${tags.join("")}</span></div>
+      <div class="chart"><div class="ph">Loading chart…</div></div>
+      <div class="stats">${stats.map(s => `<span>${s}</span>`).join("")}</div>
+      <div class="hilo" data-sym="${esc(x.sym)}">${hiloData ? hiloHTML(x.sym, false) : ""}</div>
+      <p class="blurb">${esc(blurb)}</p>
+      <span class="more">Chart, details &amp; news →</span>`;
+    const chartEl = card.querySelector(".chart");
+    const c = { el: chartEl, symbol: x.sym, name: x.name, loaded: false, u5: true };
+    charts.push(c);
+    io.observe(chartEl);
+    card.onclick = () => openModal(asset);
+    card.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openModal(asset); } };
+    grid.appendChild(card);
+  });
+}
+async function loadU5() {
+  try {
+    const r = await fetch(U5_URL + "?t=" + Math.floor(Date.now() / 600000), { cache: "no-store" });
+    if (r.ok) {
+      const d = await r.json();
+      if (u5Data && d.updated === u5Data.updated) return;
+      u5Data = d;
+    }
+  } catch (e) { /* no data yet */ }
+  renderU5();
+}
 
 function showRangeNote() {
   const r = cur();
@@ -686,6 +816,15 @@ function newsHTML(list) {
 function renderWhy() {
   const box = document.getElementById("m-why");
   if (!openAsset) return;
+  if (openAsset.u5) {   /* Under $5 stocks: latest headlines from the screen */
+    const n = (openAsset.u5.news || []).filter(n => /^https:\/\//.test(n.u));
+    box.innerHTML = `<div class="why-head"><h3>Latest news</h3></div>` + (n.length
+      ? `<ul class="why-news">` + n.map(x => `<li><a href="${esc(x.u)}" target="_blank" rel="noopener noreferrer">${esc(x.h)}</a>` +
+          `${x.s ? `<span class="src">${esc(x.s)}</span>` : ""}<span class="when-n">${fmtDate(x.t)}</span></li>`).join("") + `</ul>`
+      : `<p class="why-none">No headlines in the last two weeks.</p>`) +
+      `<p class="why-note">From Google News, last 14 days. Small companies often put out their own press releases, so check the source.</p>`;
+    return;
+  }
   const r = cur();
   const btns = RANGES.map(x => `<button data-key="${x.key}" aria-pressed="${x.key === range}">${x.label}</button>`).join("");
   let body;
@@ -723,6 +862,8 @@ async function loadMoves(symbol) {
 
 loadHilo();
 setInterval(loadHilo, 5 * 60 * 1000);
+loadU5();
+setInterval(loadU5, 30 * 60 * 1000);
 modal.addEventListener("click", e => { if (e.target === modal) closeModal(); });
 </script>
 </body>

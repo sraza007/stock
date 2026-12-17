@@ -1,0 +1,42 @@
+name: Update "Under $5" screen
+
+on:
+  schedule:
+    - cron: "41 */3 * * *"   # every 3 hours; GitHub may run this a few minutes late
+  workflow_dispatch:          # lets you run it by hand from the Actions tab
+  push:
+    branches: [main, add-under5-tab]   # TEMP: test run from the PR branch
+    paths: [scripts/fetch_under5.py]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: under5
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run the screen
+        run: |
+          mkdir -p out
+          # keeps each stock's "joined the list" date and cached descriptions
+          curl -sfL -o prev_under5.json "https://raw.githubusercontent.com/${{ github.repository }}/under5/under5.json" || echo '{}' > prev_under5.json
+          cd scripts && python fetch_under5.py ../prev_under5.json ../out/under5.json
+      - name: Publish to the under5 branch
+        # Its own branch, like the high/low and moves data, so main's history stays clean.
+        run: |
+          cd out
+          git init -q -b under5
+          git config user.name "github-actions[bot]"
+          git config user.email "41898333+github-actions[bot]@users.noreply.github.com"
+          git add under5.json
+          git commit -q -m "Under \$5 screen $(date -u +%FT%TZ)"
+          git push -fq "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" under5

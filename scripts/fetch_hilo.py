@@ -91,9 +91,15 @@ def one(tv):
     return {k: v for k, v in out.items() if v}
 
 
-def main(index_path, out_path):
+def main(index_path, out_path, extra_path=None):
     html = open(index_path, encoding="utf-8").read()
-    symbols = list(dict.fromkeys(re.findall(r'symbol:\s*"([^"]+)"', html)))
+    symbols = re.findall(r'symbol:\s*"([^"]+)"', html)
+    if extra_path:   # stocks from the Under $5 screen (under5.json), if it has run
+        try:
+            symbols += [s["sym"] for s in json.load(open(extra_path, encoding="utf-8")).get("stocks", [])]
+        except Exception as e:
+            print(f"no extra symbols from {extra_path}: {e}", file=sys.stderr)
+    symbols = list(dict.fromkeys(symbols))
     data, failed = {}, []
     for tv in symbols:
         try:
@@ -112,4 +118,5 @@ def main(index_path, out_path):
 
 if __name__ == "__main__":
     main(sys.argv[1] if len(sys.argv) > 1 else "index.html",
-         sys.argv[2] if len(sys.argv) > 2 else "hilo.json")
+         sys.argv[2] if len(sys.argv) > 2 else "hilo.json",
+         sys.argv[3] if len(sys.argv) > 3 else None)
