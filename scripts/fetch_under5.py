@@ -34,6 +34,7 @@ NEW_DAYS = 365                      # "new listing" window
 NEW_MIN_CAP = 25e6
 MAX_NEW = 12
 NEWS_PER_STOCK = 5
+REVENUE_MINUTES = 9                # time limit for that step
 MAX_REVENUE_LOOKUPS = 450        # biggest first; keeps a run to a few minutes
 # ---------------------------------------------------------------------
 
@@ -111,7 +112,7 @@ def universe():
 
 # ---------------- revenue growth (Nasdaq's revenue tables, from company filings) ----------------
 def nasdaq(path):
-    body = get("https://api.nasdaq.com/api" + path, BROWSER)
+    body = get("https://api.nasdaq.com/api" + path, BROWSER, tries=2, timeout=12)
     time.sleep(0.35)
     return json.loads(body) if body else {}
 
@@ -185,7 +186,7 @@ def chart(t):
 
 
 def profile(t):
-    body = get(f"https://api.nasdaq.com/api/company/{urllib.parse.quote(t)}/company-profile", BROWSER)
+    body = get(f"https://api.nasdaq.com/api/company/{urllib.parse.quote(t)}/company-profile", BROWSER, tries=2, timeout=12)
     d = (json.loads(body) or {}).get("data") or {} if body else {}
     desc = ((d.get("CompanyDescription") or {}).get("value") or "").strip()
     return re.sub(r"\s+", " ", desc)
@@ -233,7 +234,16 @@ def main(prev_path, out_path):
     pool = pool[:MAX_REVENUE_LOOKUPS]
     print(f"looking up revenue for {len(pool)} stocks")
     g_cands, rev_ok, rev_fail = [], 0, 0
-    for s in pool:
+    t0 = time.time()
+    for i, s in enumerate(pool):
+        if i and i % 25 == 0:
+            print(f"  {i}/{len(pool)} looked up, {rev_ok} with revenue, {rev_fail} failed, {time.time() - t0:.0f}s")
+        if i == 15 and rev_ok == 0:
+            sys.exit("First 15 revenue lookups found nothing; not publishing")
+        if time.time() - t0 > REVENUE_MINUTES * 60:
+            print(f"  stopping revenue lookups after {REVENUE_MINUTES} minutes")
+            pool = pool[:i]
+            break
         try:
             rev = revenue(s["t"])
         except Exception as e:

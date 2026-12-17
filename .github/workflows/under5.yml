@@ -29,7 +29,7 @@ jobs:
           mkdir -p out
           # keeps each stock's "joined the list" date and cached descriptions
           curl -sfL -o prev_under5.json "https://raw.githubusercontent.com/${{ github.repository }}/under5/under5.json" || echo '{}' > prev_under5.json
-          cd scripts && python fetch_under5.py ../prev_under5.json ../out/under5.json
+          cd scripts && python -u fetch_under5.py ../prev_under5.json ../out/under5.json
       - name: Publish to the under5 branch
         # Its own branch, like the high/low and moves data, so main's history stays clean.
         run: |
