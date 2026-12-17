@@ -596,21 +596,31 @@ function fmtPct(v) {
 function fmtDate(t) {
   return new Date(t * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 }
+/* Whole sentences up to about max characters. A sentence ends at . ! or ? followed by a space and a
+   capital letter, but not after abbreviations like Inc., Corp., L.P. or U.S. */
+const ABBR = /\b(inc|corp|co|ltd|llc|plc|l\.p|n\.v|s\.a|u\.s|u\.k|mr|ms|dr|st|no|vs|approx|e\.g|i\.e|[a-z])\.$/i;
 function firstSentences(t, max) {
   if (!t) return "";
-  let out = "";
-  for (const s of t.match(/[^.!?]+[.!?]+(\s|$)/g) || [t]) {
-    if (out && (out + s).length > max) break;
-    out += s;
-  }
-  return out.length > max + 40 ? out.slice(0, max).replace(/\s\S*$/, "") + "…" : out.trim();
+  const ends = [];
+  const re = /[.!?](?=\s+[A-Z0-9"“(])/g;
+  let m;
+  while ((m = re.exec(t))) if (!ABBR.test(t.slice(Math.max(0, m.index - 8), m.index + 1))) ends.push(m.index + 1);
+  ends.push(t.length);
+  let cut = ends[0];
+  for (const e of ends) { if (e <= max) cut = e; else break; }
+  return cut > max + 40 ? t.slice(0, max).replace(/\s\S*$/, "").replace(/[,;:]$/, "") + "…" : t.slice(0, cut).trim();
+}
+/* A profile that only repeats the company's name says nothing; fall back to its industry */
+function u5Desc(x) {
+  const d = (x.desc || "").trim();
+  return d.length > x.name.length + 15 ? d : "";
 }
 function u5Asset(x) {
   const why = [];
   if (x.rev) why.push(`Revenue ${x.rev.g >= 0 ? "up" : "down"} ${Math.abs(x.rev.g).toFixed(0)}% (${x.rev.per}), from company filings.`);
   if (x.new && x.first) why.push(`New listing: first traded ${fmtDate(x.first)}.`);
   const facts = {
-    "What it does": x.desc ? esc(firstSentences(x.desc, 600)) : esc([x.industry, x.sector].filter(Boolean).join(", ") || "No description available yet."),
+    "What it does": u5Desc(x) ? esc(firstSentences(u5Desc(x), 600)) : esc([x.industry, x.sector].filter(Boolean).join(", ") || "No description available yet."),
     "Why it's on the list": esc(why.join(" ")),
     "Size and trading": esc(`Market cap ${fmtCap(x.cap)}. About ${Math.round(x.vol).toLocaleString("en-US")} shares traded in the last session.` +
                             (x.country ? ` Based in ${x.country}.` : "")),
@@ -644,7 +654,7 @@ function renderU5() {
     if (x.rev && x.growth) tags.push(`<span class="tag grow">Revenue +${x.rev.g.toFixed(0)}%</span>`);
     const stats = [`${fmtPrice(x.price)}`, `Cap ${fmtCap(x.cap)}`];
     if (x.chg3m != null) stats.push(`3M ${fmtPct(x.chg3m)}`);
-    const blurb = x.desc ? firstSentences(x.desc, 150) : [x.industry, x.sector].filter(Boolean).join(" · ");
+    const blurb = u5Desc(x) ? firstSentences(u5Desc(x), 150) : [x.industry, x.sector].filter(Boolean).join(" · ");
     const card = document.createElement("article");
     card.className = "card";
     card.tabIndex = 0;
