@@ -34,6 +34,8 @@ NEW_DAYS = 365                      # "new listing" window
 NEW_MIN_CAP = 25e6
 MAX_NEW = 12
 NEWS_PER_STOCK = 5
+NEWS_PAUSE = 6                    # seconds between Google News searches (it throttles quick bursts)
+REV_CACHE_DAYS = 5               # revenue only changes quarterly, so reuse lookups for a few days
 REVENUE_MINUTES = 9                # time limit for that step
 MAX_REVENUE_LOOKUPS = 450        # biggest first; keeps a run to a few minutes
 # ---------------------------------------------------------------------
@@ -147,14 +149,15 @@ def revenue(t):
             revs.append((quarter, [money(row.get(c)) for c in cols]))
         elif label and not re.match(r"(eps|dividends?)", label, re.I):
             quarter = label
-    revs = [(q, v) for q, v in revs if not q.upper().startswith("TTM")]
+    revs = [(q, v) for q, v in revs if not re.match(r"(ttm|totals?)\b", q, re.I)]
+    year = lambda c: (re.search(r"\d{4}", str(headers.get(c))) or [headers.get(c)])[0]
     for yi in range(len(cols) - 1):   # newest fiscal year that has a reported quarter
         for q, vals in reversed(revs):
             now, ago = vals[yi], vals[yi + 1]
             if now and ago and ago > 0:
                 label = re.sub(r"\s*\(.*?\)", "", q).strip()
                 return {"g": round((now / ago - 1) * 100, 1), "now": now, "q": True,
-                        "per": f"{label} quarter, FY{headers[cols[yi]]} vs FY{headers[cols[yi + 1]]}"}
+                        "per": f"{label} quarter, FY{year(cols[yi])} vs FY{year(cols[yi + 1])}"}
     # fallback: annual income statement
     d = nasdaq(f"/company/{urllib.parse.quote(t)}/financials?frequency=1")
     inc = ((d or {}).get("data") or {}).get("incomeStatementTable") or {}
@@ -217,8 +220,21 @@ def news(name):
 
 
 # ---------------- main ----------------
-def main(prev_path, out_path):
+def main(prev_path, out_path, prev_cache_path="prev_rev_cache.json", cache_out="rev_cache.json"):
     now = int(time.time())
+    try:
+        rcache = json.load(open(prev_cache_path, encoding="utf-8")).get("rev", {})
+    except Exception:
+        rcache = {}
+    rcache = {k: v for k, v in rcache.items() if now - v.get("at", 0) < REV_CACHE_DAYS * DAY}
+
+    def cached_revenue(t):
+        if t in rcache:
+            return rcache[t]["r"]
+        r = revenue(t)   # exceptions aren't cached, so failures are retried next run
+        rcache[t] = {"r": r, "at": now}
+        return r
+
     try:
         prev = {s["sym"]: s for s in json.load(open(prev_path, encoding="utf-8")).get("stocks", [])}
     except Exception:
@@ -232,20 +248,19 @@ def main(prev_path, out_path):
             if MIN_PRICE <= s["price"] < MAX_PRICE and s["cap"] >= MIN_CAP and s["vol"] >= MIN_VOLUME]
     pool.sort(key=lambda s: -s["cap"])
     pool = pool[:MAX_REVENUE_LOOKUPS]
-    print(f"looking up revenue for {len(pool)} stocks")
-    g_cands, rev_ok, rev_fail = [], 0, 0
+    print(f"revenue for {len(pool)} stocks, {sum(1 for s in pool if s['t'] in rcache)} already cached")
+    g_cands, rev_ok, rev_fail, skipped = [], 0, 0, 0
     t0 = time.time()
     for i, s in enumerate(pool):
         if i and i % 25 == 0:
             print(f"  {i}/{len(pool)} looked up, {rev_ok} with revenue, {rev_fail} failed, {time.time() - t0:.0f}s")
-        if i == 15 and rev_ok == 0:
+        if i == 15 and rev_ok == 0 and not rcache:
             sys.exit("First 15 revenue lookups found nothing; not publishing")
-        if time.time() - t0 > REVENUE_MINUTES * 60:
-            print(f"  stopping revenue lookups after {REVENUE_MINUTES} minutes")
-            pool = pool[:i]
-            break
+        if time.time() - t0 > REVENUE_MINUTES * 60 and s["t"] not in rcache:
+            skipped += 1   # out of time: the rest get looked up next run
+            continue
         try:
-            rev = revenue(s["t"])
+            rev = cached_revenue(s["t"])
         except Exception as e:
             rev_fail += 1
             print(f"revenue failed {s['t']}: {e}", file=sys.stderr)
@@ -256,8 +271,8 @@ def main(prev_path, out_path):
         small = rev["now"] < (MIN_QTR_REVENUE if rev["q"] else MIN_QTR_REVENUE * 4)
         if rev["g"] >= MIN_REV_GROWTH and not small:
             g_cands.append({**s, "rev": rev})
-    print(f"revenue found for {rev_ok}, failed {rev_fail}; growth candidates: {len(g_cands)}")
-    if rev_ok < len(pool) // 4:
+    print(f"revenue found for {rev_ok}, failed {rev_fail}, left for next run {skipped}; growth candidates: {len(g_cands)}")
+    if rev_ok < (len(pool) - skipped) // 4:
         sys.exit("Too few revenue lookups worked; not publishing")
     g_cands.sort(key=lambda s: s["rev"]["g"], reverse=True)
 
@@ -301,7 +316,7 @@ def main(prev_path, out_path):
         if s and s.get("first") and now - s["first"] <= NEW_DAYS * DAY and s["price"] < MAX_PRICE:
             s["new"] = True
             try:
-                s["rev"] = revenue(s["t"])
+                s["rev"] = cached_revenue(s["t"])
             except Exception:
                 s["rev"] = None
             picked[s["sym"]] = s
@@ -309,10 +324,11 @@ def main(prev_path, out_path):
         sys.exit(f"Yahoo chart failed for {failed} stocks; not publishing")
 
     # Descriptions (kept from the last run for a week) and fresh headlines
-    blocked = False
-    for s in picked.values():
+    blocked = waited = False
+    # stocks without headlines yet go first, in case Google News cuts the run short
+    for s in sorted(picked.values(), key=lambda s: bool(prev.get(s["sym"], {}).get("news"))):
         old = prev.get(s["sym"], {})
-        s["since"] = old.get("since", now)
+        s["since"] = old.get("since", now if prev else 0)   # first-ever run: nothing is "just added"
         if old.get("desc") and now - old.get("descAt", 0) < 7 * DAY:
             s["desc"], s["descAt"] = old["desc"], old["descAt"]
         else:
@@ -325,11 +341,19 @@ def main(prev_path, out_path):
         s["news"] = old.get("news", [])
         if not blocked:
             try:
-                s["news"] = news(s["name"])
-                time.sleep(3)
+                try:
+                    s["news"] = news(s["name"])
+                except RateLimited:
+                    if waited:
+                        raise
+                    waited = True   # back off once, then give up for this run
+                    print("Google News rate limit hit; waiting 90s", file=sys.stderr)
+                    time.sleep(90)
+                    s["news"] = news(s["name"])
+                time.sleep(NEWS_PAUSE)
             except RateLimited:
                 blocked = True
-                print("Google News rate limit hit; keeping older headlines", file=sys.stderr)
+                print("Google News still rate limited; keeping older headlines", file=sys.stderr)
             except Exception as e:
                 print(f"news failed {s['t']}: {e}", file=sys.stderr)
         for k in ("ipo", "t"):
@@ -343,10 +367,12 @@ def main(prev_path, out_path):
            "stocks": out}
     with open(out_path, "w", encoding="utf-8") as f:
         json.dump(doc, f, separators=(",", ":"))
+    with open(cache_out, "w", encoding="utf-8") as f:
+        json.dump({"updated": now, "rev": rcache}, f, separators=(",", ":"))
     print(f"Wrote {len(out)} stocks ({sum(1 for s in out if s.get('growth'))} growth, "
           f"{sum(1 for s in out if s.get('new'))} new) from {len(stocks)} screened")
 
 
 if __name__ == "__main__":
-    main(sys.argv[1] if len(sys.argv) > 1 else "prev_under5.json",
-         sys.argv[2] if len(sys.argv) > 2 else "under5.json")
+    a = sys.argv[1:] + [None] * 4
+    main(a[0] or "prev_under5.json", a[1] or "under5.json", a[2] or "prev_rev_cache.json", a[3] or "rev_cache.json")
